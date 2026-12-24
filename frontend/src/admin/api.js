@@ -1,12 +1,12 @@
 // API client cho trang quản trị Noel - Game.
-// - API base: VITE_API_BASE_URL || http(s)://<hostname>:8787 (bỏ dấu / cuối).
+// - API base: CHỈ từ VITE_API_BASE_URL (frontend/.env hoặc env khi build) — không hardcode host/cổng.
 // - Hỗ trợ query ?api=http(s)://... chỉ để test/QA khi máy chủ ở cổng khác (không lưu lại).
 // - Token admin lưu trong sessionStorage (không bao giờ lưu mật khẩu); đóng thẻ là hết phiên.
 
-const ENV_BASE = (import.meta.env && import.meta.env.VITE_API_BASE_URL) || '';
+const ENV_BASE = String((import.meta.env && import.meta.env.VITE_API_BASE_URL) || '').trim();
 
 function resolveBase() {
-  let base = String(ENV_BASE || `${location.protocol}//${location.hostname}:8787`).trim();
+  let base = ENV_BASE;
   try {
     const override = new URLSearchParams(location.search).get('api');
     if (override && /^https?:\/\//i.test(override)) base = override.trim();
@@ -17,6 +17,7 @@ function resolveBase() {
 }
 
 export const API = resolveBase();
+
 
 const SESSION_KEY = 'noel_admin_session_v1';
 const DEFAULT_TIMEOUT = 12000;
@@ -122,6 +123,12 @@ async function request(path, { method = 'GET', body, auth = true, token = null, 
   const tok = token || (auth ? loadSession()?.token : null) || null;
   if (tok) headers.Authorization = `Bearer ${tok}`;
   if (extraHeaders) Object.assign(headers, extraHeaders);
+  if (!API) {
+    throw new ApiError('Chưa cấu hình backend — đặt VITE_API_BASE_URL trong frontend/.env (hoặc env khi build).', {
+      status: 0,
+      code: 'no_api_base',
+    });
+  }
 
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeout);

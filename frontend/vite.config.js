@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 const root = fileURLToPath(new URL(".", import.meta.url));
 
 // FE chạy độc lập (Vite dev / static host / CDN). KHÔNG proxy, KHÔNG do backend phục vụ.
-// FE gọi trực tiếp backend qua VITE_API_BASE_URL (mặc định http://<host>:8787).
+// FE gọi trực tiếp backend qua VITE_API_BASE_URL (frontend/.env hoặc env khi build) — không hardcode host/cổng.
 // 2 entry: index.html (game + room shell) và admin.html (trang quản trị riêng).
 export default defineConfig({
   server: { host: "0.0.0.0", port: 5173, strictPort: true },

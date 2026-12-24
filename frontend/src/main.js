@@ -9,11 +9,12 @@ const THREE = Object.assign({}, THREE_NS);
 window.THREE = THREE;
 
 // FE gọi BE trực tiếp (không do backend serve giao diện):
-// - dev/local: mặc định cùng host, cổng backend 8787
-// - deploy khác host: build với VITE_API_BASE_URL=https://api.tenmien.com
-const API_BASE = String(import.meta.env.VITE_API_BASE_URL || `${location.protocol}//${location.hostname}:8787`).replace(/\/+$/, "");
+// - BE lấy từ biến môi trường VITE_API_BASE_URL (frontend/.env khi dev/build, hoặc env của platform khi deploy).
+// - Không hardcode host/cổng backend trong source; thiếu env thì báo lỗi rõ thay vì tự đoán.
+const API_BASE = String(import.meta.env.VITE_API_BASE_URL || "").trim().replace(/\/+$/, "");
+if (!API_BASE) console.error("[config] Thiếu VITE_API_BASE_URL — tạo frontend/.env hoặc set env khi build.");
 window.__NOEL_API_BASE__ = API_BASE;
-window.__NOEL_WS_URL__ = API_BASE.replace(/^http/i, "ws") + "/ws";
+window.__NOEL_WS_URL__ = API_BASE ? API_BASE.replace(/^http/i, "ws") + "/ws" : "";
 
 const L = window.__NOEL_LOADER__ || { set() {}, show() {}, finish(cb) { if (typeof cb === "function") cb(); }, error() {} };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

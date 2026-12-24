@@ -4404,7 +4404,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ROUTE_SPEC
         })();
       }
       function loadRoomPhotos(code) {
-        const base = String(window.__NOEL_API_BASE__ || "").replace(/\/+$/, "") || (location.protocol + "//" + location.hostname + ":8787");
+        const base = String(window.__NOEL_API_BASE__ || "").trim().replace(/\/+$/, "");
+        if (!base) return;
         fetch(base + "/api/rooms/" + encodeURIComponent(code) + "/photos", { headers: { "X-Photo-Key": window.__NOEL_PHOTO_KEY__ || "" } }).then((r) => r.ok ? r.json() : null).then((d) => { if (d && d.photos) applyRoomPhotos(d.photos); }).catch(() => {});
       }
       function applyMessageState(msg) {
@@ -4552,8 +4553,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ROUTE_SPEC
       }
       function connectMultiplayer() {
         if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = 0; }
-        const apiBase = String(window.__NOEL_API_BASE__ || "").replace(/\/+$/, "") || (location.protocol + "//" + location.hostname + ":8787");
-        const base = String(window.__NOEL_WS_URL__ || (apiBase.replace(/^http/i, "ws") + "/ws")).replace(/\/+$/, "");
+        const apiBase = String(window.__NOEL_API_BASE__ || "").trim().replace(/\/+$/, "");
+        const base = String(window.__NOEL_WS_URL__ || (apiBase ? apiBase.replace(/^http/i, "ws") + "/ws" : "")).trim().replace(/\/+$/, "");
+        if (!base) return;
         const url = base + "?sessionKey=" + encodeURIComponent(currentSessionKey()) + "&tabId=" + encodeURIComponent(tabId || "");
         try { ws = new WebSocket(url); ws.binaryType = "arraybuffer"; } catch (_) { scheduleReconnect(); return; }
         ws.addEventListener("open", () => {
