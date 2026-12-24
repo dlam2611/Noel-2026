@@ -355,8 +355,10 @@ function galaxyStep(now){
   // Round 11: mốc timeline mà "cửa sổ Thiên hà" (vista) được chụp VÀ là mốc bắt đầu khi vào Thiên hà.
   // Trước đây vista chụp T=3.0 nhưng lúc vào lại chạy từ T=0 (sao còn mờ, tim chưa hội tụ, galaxy ẩn) →
   // lệch với ảnh vista, nhìn như màn đen/rỗng. Nay vào thẳng T=3.0 → frame đầu trùng khớp vista.
-  const GX_START_T = 3.0;
+  const GX_START_T = 0.0;
+  const GX_VISTA_T = 3.0;
   window.__GALAXY_START_T__ = GX_START_T;
+  window.__GALAXY_VISTA_T__ = GX_VISTA_T;
   // Prewarm ẩn: chạy các mốc timeline để compile đủ shader (tim, vòng ảnh, chữ hạt, mini, sao băng...)
   // và chụp 1 khung Thiên hà (T=GX_START_T: trái tim hồng giữa sao) làm "cửa sổ Thiên hà" ở miệng hầm.
   function gxWarm() {
@@ -372,7 +374,7 @@ function galaxyStep(now){
       for (const T of Ts) {
         I.re = 1; I.on = true; t0 = nowMs / 1000 - T; lastT = nowMs / 1000 - T + 0.016;
         galaxyStep(nowMs);
-        if (T === GX_START_T) {
+        if (T === GX_VISTA_T) {
           try { window.__GALAXY_VISTA_DATA__ = ren.domElement.toDataURL('image/jpeg', 0.9); }
           catch (e) { window.__GALAXY_VISTA_ERR__ = String(e && e.message || e); }
         }
@@ -392,7 +394,7 @@ function galaxyStep(now){
     if (!gxWarmed) { try { gxWarm(); } catch (e) { window.__GALAXY_WARM_ERR__ = String(e && e.stack || e); } }
     gxActivated = true;
     gxResetIntro();
-    // Round 11: bắt đầu timeline tại GX_START_T (=3.0s, trùng thời điểm chụp vista) → frame đầu khớp ảnh vista.
+    // Round 15: bắt đầu timeline tại GX_START_T (=0.0s) → thấy trọn các chấm hồng hội tụ như file gốc.
     // I.re=1 để galaxyStep giữ t0 này (không reset về now).
     I.on = true; I.re = 1; t0 = performance.now() / 1000 - GX_START_T; lastT = null;
     gxActive = true;
