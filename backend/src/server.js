@@ -3,9 +3,10 @@
 // - Admin API: login (RAM token 24h), rooms CRUD, kick, 6 galaxy photos per room.
 // - Real-time journey clock per room on server: runs even with 0 clients; persists to disk.
 // - Backend is API/WebSocket JSON ONLY — no HTML/static/UI.
-// Env: PORT (8787), HOST (0.0.0.0), ADMIN_PASSWORD ("noel-admin"),
+// Env (nạp từ backend/.env — đã gitignore; hoặc biến môi trường thật):
+//      PORT (8787), HOST (0.0.0.0), ADMIN_PASSWORD ("noel-admin"), PHOTO_PASSWORD (mã hoá/giải mã ảnh),
 //      NOEL_STATE_FILE (default <repo>/backend/data/state.json), NOEL_DATA_DIR,
-//      NOEL_JOURNEY_MS (default 60000; test override only).
+//      NOEL_JOURNEY_MS (default 60000; test override only), NOEL_ENV_FILE (đường dẫn .env khác).
 import Fastify from "fastify";
 import websocket from "@fastify/websocket";
 import fs from "node:fs";
@@ -14,6 +15,22 @@ import crypto from "node:crypto";
 import { fileURLToPath } from "node:url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
+// ---- Nạp backend/.env (đã gitignore) trước khi đọc biến môi trường ----
+(function loadDotEnv() {
+  const envFile = process.env.NOEL_ENV_FILE ? path.resolve(process.env.NOEL_ENV_FILE) : path.resolve(__dirname, "../.env");
+  try {
+    if (!fs.existsSync(envFile)) return;
+    for (const line of fs.readFileSync(envFile, "utf8").split(/\r?\n/)) {
+      const t = line.trim();
+      if (!t || t.startsWith("#")) continue;
+      const m = /^(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$/.exec(t);
+      if (!m) continue;
+      let v = m[2].trim();
+      if ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'"))) v = v.slice(1, -1);
+      if (process.env[m[1]] === undefined) process.env[m[1]] = v;
+    }
+  } catch (e) { console.warn("[env] Không đọc được .env:", e && e.message || e); }
+})();
 const ROOT = path.resolve(__dirname, "../..");
 const DATA_DIR = process.env.NOEL_DATA_DIR ? path.resolve(process.env.NOEL_DATA_DIR) : path.join(ROOT, "backend", "data");
 const STATE_FILE = process.env.NOEL_STATE_FILE ? path.resolve(process.env.NOEL_STATE_FILE) : path.join(DATA_DIR, "state.json");
@@ -21,6 +38,11 @@ const PORT = Number(process.env.PORT || 8787);
 const HOST = process.env.HOST || "0.0.0.0";
 const ADMIN_PASSWORD = typeof process.env.ADMIN_PASSWORD === "string" && process.env.ADMIN_PASSWORD.length > 0
   ? process.env.ADMIN_PASSWORD : "noel-admin";
+// Khoá mã hoá ảnh (chỉ server dùng nội bộ; KHÔNG hỏi khi admin đăng nhập). Lấy từ PHOTO_PASSWORD trong backend/.env.
+// Admin thường chỉ cần đăng nhập ADMIN_PASSWORD; server giải mã ảnh bằng PHOTO_PASSWORD khi trả API.
+const PHOTO_PASSWORD = typeof process.env.PHOTO_PASSWORD === "string" && process.env.PHOTO_PASSWORD.length > 0
+  ? process.env.PHOTO_PASSWORD : (ADMIN_PASSWORD || "noel-photo");
+const PHOTO_PASSWORD_FROM_ENV = !!(process.env.PHOTO_PASSWORD && process.env.PHOTO_PASSWORD.length > 0);
 const ADMIN_TOKEN_TTL_MS = 24 * 60 * 60 * 1000;
 const RESUME_GRACE_MS = 4000;
 const GALAXY_PROGRESS = 0.995; // tunnel exit threshold (same as client)
@@ -55,6 +77,60 @@ function safeEqual(a, b) {
   const ha = crypto.createHash("sha256").update(String(a == null ? "" : a)).digest();
   const hb = crypto.createHash("sha256").update(String(b == null ? "" : b)).digest();
   return crypto.timingSafeEqual(ha, hb);
+}
+
+// ---------------------------------------------------------------------------
+// Ảnh Thiên hà: mã hoá khi lưu (AES-256-GCM), khoá dẫn xuất từ PHOTO_PASSWORD (.env).
+// state.json chỉ chứa ciphertext; muốn giải ảnh phải có PHOTO_PASSWORD (admin) hoặc
+// photoKey của phòng (thành viên đang ở trong phòng).
+// ---------------------------------------------------------------------------
+let _photoKeyCache = null, _photoKeyCacheSalt = "";
+function photoSalt() {
+  if (!state.photoSalt) { state.photoSalt = crypto.randomBytes(16).toString("base64"); dirty = true; }
+  return state.photoSalt;
+}
+function photoKey() {
+  const salt = photoSalt();
+  if (_photoKeyCache && _photoKeyCacheSalt === salt) return _photoKeyCache;
+  _photoKeyCache = crypto.scryptSync(PHOTO_PASSWORD, Buffer.from(salt, "base64"), 32, { N: 16384, r: 8, p: 1 });
+  _photoKeyCacheSalt = salt;
+  return _photoKeyCache;
+}
+function encryptPhoto(dataUrl) {
+  const iv = crypto.randomBytes(12);
+  const c = crypto.createCipheriv("aes-256-gcm", photoKey(), iv);
+  const enc = Buffer.concat([c.update(String(dataUrl), "utf8"), c.final()]);
+  return { v: 1, alg: "aes-256-gcm", iv: iv.toString("base64"), tag: c.getAuthTag().toString("base64"), data: enc.toString("base64") };
+}
+function decryptPhoto(v) {
+  if (v == null) return null;
+  if (typeof v === "string") return v;
+  if (typeof v !== "object" || v.v !== 1 || typeof v.data !== "string") return null;
+  try {
+    const d = crypto.createDecipheriv("aes-256-gcm", photoKey(), Buffer.from(v.iv, "base64"));
+    d.setAuthTag(Buffer.from(v.tag, "base64"));
+    return Buffer.concat([d.update(Buffer.from(v.data, "base64")), d.final()]).toString("utf8");
+  } catch (_) { return null; }
+}
+function decryptedPhotos(room) {
+  const out = {};
+  for (let i = 0; i < 6; i++) out[String(i)] = decryptPhoto(room.photos[String(i)]);
+  return out;
+}
+function photoAccessKey(code) {
+  return crypto.createHmac("sha256", PHOTO_PASSWORD).update("noel-photo-access:" + normalizeCode(code)).digest("hex");
+}
+function encryptLegacyPhotos() {
+  let n = 0;
+  for (const room of Object.values(state.rooms)) {
+    for (let i = 0; i < 6; i++) {
+      const v = room.photos[String(i)];
+      if (typeof v === "string" && v) { room.photos[String(i)] = encryptPhoto(v); n++; }
+      else if (v && typeof v === "object" && v.v === 1) { /* đã mã hoá */ }
+      else if (v != null) room.photos[String(i)] = null;
+    }
+  }
+  if (n > 0) { dirty = true; saveState(); console.log("[photos] Đã mã hoá " + n + " ảnh plaintext cũ trong state.json (AES-256-GCM)."); }
 }
 
 // ---------------------------------------------------------------------------
@@ -138,7 +214,7 @@ function createRoom(code, name, password, now) {
     journey: defaultJourney()
   };
 }
-function defaultState(now = Date.now()) { return { v: 2, rooms: {}, updatedAt: now }; }
+function defaultState(now = Date.now()) { return { v: 2, rooms: {}, photoSalt: null, updatedAt: now }; }
 
 let state = defaultState();
 let dirty = false;
@@ -221,7 +297,9 @@ function normalizeRoom(raw, code, now) {
   if (raw.photos && typeof raw.photos === "object") {
     for (let i = 0; i < 6; i++) {
       const v = raw.photos[i] !== undefined ? raw.photos[i] : raw.photos[String(i)];
-      room.photos[String(i)] = typeof v === "string" && v ? v : null;
+      if (typeof v === "string" && v) room.photos[String(i)] = v; // plaintext cũ → mã hoá khi boot
+      else if (v && typeof v === "object" && v.v === 1 && typeof v.data === "string") room.photos[String(i)] = v;
+      else room.photos[String(i)] = null;
     }
   }
   if (raw.players && typeof raw.players === "object") {
@@ -282,6 +360,7 @@ function loadState() {
       console.warn("[state] legacy/invalid state file ignored; starting with empty rooms.");
       return;
     }
+    if (typeof raw.photoSalt === "string" && raw.photoSalt.length >= 8) state.photoSalt = raw.photoSalt;
     for (const key of Object.keys(raw.rooms)) {
       const code = normalizeCode(key);
       if (!ROOM_CODE_RE.test(code)) continue;
@@ -409,7 +488,7 @@ function snapshot(room, now = Date.now()) {
       male: !!(room.players.male && room.players.male.inGalaxy),
       female: !!(room.players.female && room.players.female.inGalaxy)
     },
-    room: { code: room.code, name: room.name }
+    room: { code: room.code, name: room.name, photoKey: photoAccessKey(room.code) }
   };
 }
 // Broadcast message: snapshot fields flattened at top-level (old client compat) AND nested `.snapshot`.
@@ -1063,6 +1142,7 @@ function tick() {
 // HTTP / WS server
 // ===========================================================================
 loadState();
+encryptLegacyPhotos();
 const app = Fastify({ logger: false, bodyLimit: 8 * 1024 * 1024 });
 
 await app.register(websocket);
@@ -1071,7 +1151,7 @@ await app.register(websocket);
 function applyCors(reply) {
   reply.header("Access-Control-Allow-Origin", "*");
   reply.header("Access-Control-Allow-Methods", "GET,POST,PUT,PATCH,DELETE,OPTIONS");
-  reply.header("Access-Control-Allow-Headers", "Authorization,Content-Type");
+  reply.header("Access-Control-Allow-Headers", "Authorization,Content-Type,X-Photo-Key");
   reply.header("Access-Control-Max-Age", "600");
   reply.header("Vary", "Origin");
 }
@@ -1148,7 +1228,11 @@ app.get("/api/health", async () => ({
 app.get("/api/rooms/:code/photos", async (req, reply) => {
   const room = getRoom(req.params.code);
   if (!room) return reply.code(404).send({ error: "not_found", message: "Không tìm thấy phòng." });
-  return { code: room.code, photos: room.photos };
+  const key = typeof req.headers["x-photo-key"] === "string" ? req.headers["x-photo-key"] : "";
+  if (!key || !safeEqual(key, photoAccessKey(room.code))) {
+    return reply.code(403).send({ error: "photo_locked", message: "Ảnh của phòng chỉ mở cho thành viên trong phòng." });
+  }
+  return { code: room.code, photos: decryptedPhotos(room) };
 });
 
 // --- Debug (kept from old backend, now multi-room; no secrets) ----------------
@@ -1367,7 +1451,7 @@ function validatePhotoDataUrl(v) {
 app.get("/api/admin/rooms/:code/photos", { preHandler: requireAdmin }, async (req, reply) => {
   const room = getRoom(req.params.code);
   if (!room) return reply.code(404).send({ error: "not_found", message: "Không tìm thấy phòng." });
-  return { photos: room.photos };
+  return { photos: decryptedPhotos(room) };
 });
 
 app.put("/api/admin/rooms/:code/photos/:idx", { preHandler: requireAdmin }, async (req, reply) => {
@@ -1378,10 +1462,10 @@ app.put("/api/admin/rooms/:code/photos/:idx", { preHandler: requireAdmin }, asyn
   const body = req.body && typeof req.body === "object" ? req.body : {};
   const check = validatePhotoDataUrl(body.dataUrl);
   if (!check.ok) return reply.code(400).send({ error: check.error, message: check.message });
-  room.photos[String(idx)] = body.dataUrl;
+  room.photos[String(idx)] = encryptPhoto(body.dataUrl);
   markDirty(room);
   saveState();
-  broadcast(room, { type: "photos_updated", code: room.code, photos: room.photos });
+  broadcast(room, { type: "photos_updated", code: room.code, photos: decryptedPhotos(room) });
   return { ok: true };
 });
 
@@ -1393,7 +1477,7 @@ app.delete("/api/admin/rooms/:code/photos/:idx", { preHandler: requireAdmin }, a
   room.photos[String(idx)] = null;
   markDirty(room);
   saveState();
-  broadcast(room, { type: "photos_updated", code: room.code, photos: room.photos });
+  broadcast(room, { type: "photos_updated", code: room.code, photos: decryptedPhotos(room) });
   return { ok: true };
 });
 
@@ -1403,7 +1487,7 @@ app.delete("/api/admin/rooms/:code/photos/:idx", { preHandler: requireAdmin }, a
 await app.listen({ port: PORT, host: HOST });
 tickTimer = setInterval(tick, TICK_MS);
 console.log(`Noel - Game backend (multi-room API + WebSocket only, no UI) at http://${HOST}:${PORT}/ws  (state: ${STATE_FILE})`);
-console.log(`[config] admin password: ${process.env.ADMIN_PASSWORD ? "from ADMIN_PASSWORD env" : "default"} | journey duration: ${JOURNEY_MS}ms | grace: ${RESUME_GRACE_MS}ms`);
+console.log(`[config] admin password: ${process.env.ADMIN_PASSWORD ? "from env/.env" : "default"} | photo password: ${PHOTO_PASSWORD_FROM_ENV ? "from env/.env" : "fallback"} (AES-256-GCM photos) | journey duration: ${JOURNEY_MS}ms | grace: ${RESUME_GRACE_MS}ms`);
 
 let exiting = false;
 function shutdown() {

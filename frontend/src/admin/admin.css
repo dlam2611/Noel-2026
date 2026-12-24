@@ -594,12 +594,14 @@ input[type='search']::-webkit-search-cancel-button {
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
-  padding: calc(28px + var(--safe-top)) 18px calc(22px + var(--safe-bottom));
+  justify-content: flex-start;
+  padding: calc(24px + var(--safe-top)) 18px calc(24px + var(--safe-bottom));
 }
 
 .login-card {
   position: relative;
+  margin-top: auto;
+  margin-bottom: auto;
   width: min(450px, 100%);
   padding: clamp(28px, 5vw, 42px) clamp(22px, 5vw, 38px) clamp(22px, 4vw, 30px);
   border-radius: 30px;
@@ -752,7 +754,12 @@ input[type='search']::-webkit-search-cancel-button {
 }
 
 .login-credit {
-  margin: 20px 0 0;
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(14px + var(--safe-bottom));
+  margin: 0;
+  padding: 0 16px;
   font-size: 10.5px;
   font-weight: 600;
   letter-spacing: 0.2em;
@@ -2869,3 +2876,4 @@ input[type='search']::-webkit-search-cancel-button {
     height: 44px;
   }
 }
+

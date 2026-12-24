@@ -89,13 +89,6 @@ async function loadGame(needGalaxy) {
 
 async function bootSession(sess) {
   // Reload/khôi phục phiên đang chơi: giữ loader, nạp đủ game + galaxy rồi resume đúng slot/vị trí.
-  try {
-    const pre = await Promise.race([
-      fetch(`${API_BASE}/api/rooms/${encodeURIComponent(sess.code)}/photos`, { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).catch(() => null),
-      sleep(650)
-    ]);
-    if (pre && pre.photos) window.__NOEL_ROOM_PHOTOS__ = pre.photos;
-  } catch (_) {}
   await loadGame(true);
   const ctrl = window.__NOEL_GAME_CTRL__;
   if (!ctrl || typeof ctrl.resumeSession !== "function") {

@@ -2,3 +2,7 @@ node_modules/
 frontend/dist/
 backend/data/
 .DS_Store
+
+# Local secrets (backend/.env: ADMIN_PASSWORD, PHOTO_PASSWORD, ...)
+.env
+.env.*

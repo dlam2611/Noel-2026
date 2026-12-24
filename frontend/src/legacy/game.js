@@ -569,7 +569,7 @@
 
 
       // ===== Round 5: Xe kéo ông già Noel trên trời — vẽ canvas rõ ràng, rực rỡ (trước đây là bóng tối 0x09132e) =====
-      function makeSantaSleighTexture() {
+      function makeSantaSleighTexture(legPhase = 0) {
         const cv = document.createElement("canvas");
         cv.width = 1024; cv.height = 512;
         const c = cv.getContext("2d");
@@ -606,15 +606,16 @@
         c.restore();
 
         // ---- reindeer (drawn back-to-front, facing left) ----
-        function drawDeer(x, y, sc, lead) {
+        function drawDeer(x, y, sc, lead, ph = 0) {
           c.save(); c.translate(x, y); c.scale(sc, sc);
           c.lineCap = "round"; c.lineJoin = "round";
+          const sw = Math.sin(((legPhase || 0) + (ph || 0)) * Math.PI * 2), swB = -sw;
           const BODY = "#a96e3f", BODY_D = "#7d4d2a", BODY_L = "#e2ad72", HOOF = "#2f1d12";
           c.shadowColor = "rgba(255,196,120,0.85)"; c.shadowBlur = 10;
-          // back legs
+          // back legs (gallop phase)
           c.strokeStyle = BODY_D; c.lineWidth = 15;
-          c.beginPath(); c.moveTo(36, 18); c.lineTo(64, 70); c.lineTo(60, 92); c.stroke();
-          c.beginPath(); c.moveTo(22, 22); c.lineTo(26, 74); c.lineTo(18, 94); c.stroke();
+          c.beginPath(); c.moveTo(36, 18); c.lineTo(64 + sw * 12, 70); c.lineTo(60 + sw * 20, 92 - Math.max(0, sw) * 8); c.stroke();
+          c.beginPath(); c.moveTo(22, 22); c.lineTo(26 + swB * 12, 74); c.lineTo(18 + swB * 20, 94 - Math.max(0, swB) * 8); c.stroke();
           // body
           c.fillStyle = BODY;
           c.beginPath(); c.ellipse(0, 0, 78, 34, -0.05, 0, 6.2832); c.fill();
@@ -625,13 +626,13 @@
           c.beginPath(); c.ellipse(4, 20, 58, 12, 0.02, 0, Math.PI); c.fill();
           // tail
           c.fillStyle = GOLD; c.beginPath(); c.ellipse(74, -12, 11, 8, 0.4, 0, 6.2832); c.fill();
-          // front legs (leaping forward)
+          // front legs (leaping + gallop phase)
           c.strokeStyle = BODY; c.lineWidth = 15;
-          c.beginPath(); c.moveTo(-44, 18); c.lineTo(-80, 60); c.lineTo(-78, 86); c.stroke();
-          c.beginPath(); c.moveTo(-30, 22); c.lineTo(-44, 74); c.lineTo(-38, 96); c.stroke();
-          // hooves
+          c.beginPath(); c.moveTo(-44, 18); c.lineTo(-80 + swB * 12, 60); c.lineTo(-78 + swB * 20, 86 - Math.max(0, swB) * 8); c.stroke();
+          c.beginPath(); c.moveTo(-30, 22); c.lineTo(-44 + sw * 12, 74); c.lineTo(-38 + sw * 20, 96 - Math.max(0, sw) * 8); c.stroke();
+          // hooves (follow leg ends)
           c.fillStyle = HOOF;
-          for (const [hx, hy] of [[-78, 90], [-38, 100], [18, 98], [60, 96]]) { c.beginPath(); c.ellipse(hx, hy, 8, 6, 0, 0, 6.2832); c.fill(); }
+          for (const [hx, hy] of [[-78 + swB * 20, 90 - Math.max(0, swB) * 8], [-38 + sw * 20, 100 - Math.max(0, sw) * 8], [18 + swB * 20, 94 - Math.max(0, swB) * 8], [60 + sw * 20, 92 - Math.max(0, sw) * 8]]) { c.beginPath(); c.ellipse(hx, hy, 8, 6, 0, 0, 6.2832); c.fill(); }
           // neck + head
           c.strokeStyle = BODY; c.lineWidth = 27;
           c.beginPath(); c.moveTo(-46, -14); c.lineTo(-86, -64); c.stroke();
@@ -666,10 +667,10 @@
           }
           c.restore();
         }
-        drawDeer(505, 300, 0.74, false);
-        drawDeer(392, 292, 0.82, false);
-        drawDeer(280, 286, 0.9, false);
-        drawDeer(164, 300, 0.98, true);
+        drawDeer(505, 300, 0.74, false, 0.00);
+        drawDeer(392, 292, 0.82, false, 0.08);
+        drawDeer(280, 286, 0.9, false, 0.16);
+        drawDeer(164, 300, 0.98, true, 0.24);
 
         // ---- golden reins from sleigh to reindeer ----
         c.save(); c.strokeStyle = GOLD; c.lineWidth = 3.4; c.shadowColor = "rgba(255,210,130,0.9)"; c.shadowBlur = 8;
@@ -786,8 +787,11 @@
       }
       const skySleigh = new T.Group();
       skySleigh.name = "SkySantaSleigh";
+      const skySleighFrames = [];
+      for (let _sfi = 0; _sfi < 4; _sfi++) skySleighFrames.push(makeSantaSleighTexture(_sfi / 4));
+      let skySleighFrameIdx = -1;
       const skySleighSprite = new T.Sprite(new T.SpriteMaterial({
-        map: makeSantaSleighTexture(), transparent: true, depthWrite: false, depthTest: true,
+        map: skySleighFrames[0], transparent: true, depthWrite: false, depthTest: true,
         fog: false, toneMapped: false
       }));
       skySleighSprite.scale.set(42, 21, 1);
@@ -2643,6 +2647,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ROUTE_SPEC
         return g;
       }
 
+      const santaFlyers = [];
       function buildSleigh(x, z, ry = 0) {
         const g = new T.Group();
         g.position.set(x, 0, z);
@@ -2709,10 +2714,12 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ROUTE_SPEC
               br.rotation.z = 0.9; br.rotation.x = ai ? 0.7 : -0.7;
             });
           });
+          const legs = [];
           [-0.28, 0.26].forEach((lx2, i) => {
             [-0.14, 0.14].forEach((lz2) => {
               const leg = addMesh(r, new T.BoxGeometry(0.09, 0.72, 0.09), santaDark, lx2, 0.52, lz2);
               leg.rotation.z = (i === 0 ? -0.28 : 0.28) + (lz2 > 0 ? -0.05 : 0.06);
+              legs.push(leg);
             });
           });
           addMesh(r, new T.BoxGeometry(0.14, 0.12, 0.46), santaGold, 0.2, 1.24, 0);
@@ -2720,19 +2727,16 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ROUTE_SPEC
           addMesh(r, new T.SphereGeometry(lead ? 0.12 : 0.07, 10, 8), lanternMat, 0.82, 1.56, 0);
           if (lead) addWarmHalo(r, 0.82, 1.56, 0, 1.4, 0.85, 0xff5a3c);
           g.add(r);
-          const wx = x + lx * Math.cos(ry) + lz * Math.sin(ry);
-          const wz = z - lx * Math.sin(ry) + lz * Math.cos(ry);
-          addCircleCollider(wx, wz, 0.72, false, 1.7);
-          return r;
+          return { r, legs };
         };
-        addReindeer(2.55, 0.32, false);
-        addReindeer(3.95, -0.26, true);
+        const _deer1 = addReindeer(2.55, 0.32, false);
+        const _deer2 = addReindeer(3.95, -0.26, true);
         // dây cương vàng
         const rein1 = addMesh(g, new T.CylinderGeometry(0.016, 0.016, 1.7, 5), santaGold, 1.74, 1.52, 0.3); rein1.rotation.z = Math.PI / 2 - 0.14;
         const rein2 = addMesh(g, new T.CylinderGeometry(0.016, 0.016, 1.7, 5), santaGold, 1.74, 1.46, -0.25); rein2.rotation.z = Math.PI / 2 + 0.1;
 
+        santaFlyers.push({ g, deers: [_deer1, _deer2], cx: 0, cz: -4, r: 17, h: 10.5, a0: Math.atan2(z, x), speed: 0.11 });
         curWorldGroup().add(g);
-        addOBBCollider(x, z, 2.75, 1.32, ry, false, 1.5);
         return g;
 
       }
@@ -4234,6 +4238,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ROUTE_SPEC
 
       let camYaw = 0;
       let rideOrbitYaw = 0, rideOrbitPitch = 0, rideOrbitDist = 6.8;
+      let rideOrbitYawT = 0, rideOrbitPitchT = 0, rideOrbitDistT = 6.8;
+      let rideBaseYaw = null, rideOrbitFloorY = null, rideOrbitBlend = 0, rideOrbitWasOn = false;
       let camPitch = 0.27;
       let camDist = 5.4;
       let targetCamYaw = 0;
@@ -4399,7 +4405,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ROUTE_SPEC
       }
       function loadRoomPhotos(code) {
         const base = String(window.__NOEL_API_BASE__ || "").replace(/\/+$/, "") || (location.protocol + "//" + location.hostname + ":8787");
-        fetch(base + "/api/rooms/" + encodeURIComponent(code) + "/photos").then((r) => r.ok ? r.json() : null).then((d) => { if (d && d.photos) applyRoomPhotos(d.photos); }).catch(() => {});
+        fetch(base + "/api/rooms/" + encodeURIComponent(code) + "/photos", { headers: { "X-Photo-Key": window.__NOEL_PHOTO_KEY__ || "" } }).then((r) => r.ok ? r.json() : null).then((d) => { if (d && d.photos) applyRoomPhotos(d.photos); }).catch(() => {});
       }
       function applyMessageState(msg) {
         if (typeof msg.serverNow === "number") serverClockOffset = msg.serverNow - Date.now();
@@ -4408,6 +4414,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ROUTE_SPEC
         if (msg.bike) applyBikeFields(msg.bike);
         if (msg.players) for (const r of ["male", "female"]) if (msg.players[r] !== undefined) serverPlayers[r] = msg.players[r];
         if (msg.inGalaxy) serverInGalaxy = { male: !!msg.inGalaxy.male, female: !!msg.inGalaxy.female };
+        if (msg.room && msg.room.photoKey) window.__NOEL_PHOTO_KEY__ = msg.room.photoKey;
         if (msg.roles) { updateRoleButtons(msg.roles); if (myGender) peerConnected = !!msg.roles[myGender === "male" ? "female" : "male"]; }
         if (gameStarted && remoteChar && myGender) {
           const other = myGender === "male" ? "female" : "male";
@@ -4455,7 +4462,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ROUTE_SPEC
           if (cT >= 0) routePointAt(cT, _camRail); else { routePointAt(0, _camRail); routeTangentAt(0, _camTanRail); const off = cT * ROUTE_LENGTH; _camRail.x += _camTanRail.x * off; _camRail.z += _camTanRail.z * off; }
           camPosCurrent.set(_camRail.x, terrainHeightAt(_camRail.x, _camRail.z) + 2.85, _camRail.z);
           camLookCurrent.set(_bikePt.x + _bikeTan.x * 3.4, _bikePt.y + 1.25, _bikePt.z + _bikeTan.z * 3.4);
-          rideOrbitYaw = 0; rideOrbitPitch = 0; rideOrbitDist = 6.8;
+          rideOrbitYaw = rideOrbitYawT = 0; rideOrbitPitch = rideOrbitPitchT = 0; rideOrbitDist = rideOrbitDistT = 6.8;
+          rideBaseYaw = null; rideOrbitFloorY = null; rideOrbitBlend = 0; rideOrbitWasOn = false;
         } else {
           camPosCurrent.set(activeChar.position.x + Math.sin(targetCamYaw) * Math.cos(camPitch) * camDist, activeChar.position.y + 1.45 + Math.sin(camPitch) * camDist, activeChar.position.z + Math.cos(targetCamYaw) * Math.cos(camPitch) * camDist);
           camLookCurrent.set(activeChar.position.x, activeChar.position.y + 1.45, activeChar.position.z);
@@ -4515,6 +4523,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ROUTE_SPEC
       function handleRoomJoined(msg) {
         const snap = msg.snapshot || msg;
         if (typeof snap.serverNow === "number") serverClockOffset = snap.serverNow - Date.now();
+        if (snap.room && snap.room.photoKey) window.__NOEL_PHOTO_KEY__ = snap.room.photoKey;
         lastSnapshot = snap;
         gameRoomCode = msg.code || gameRoomCode;
         gameRoomName = msg.name || gameRoomName;
@@ -5395,7 +5404,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ROUTE_SPEC
           const pts = Array.from(orbitTouches.values());
           const d = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
           if (lastPinchDist !== null) {
-            if (isRidingAutoNow()) rideOrbitDist = Math.max(4.2, Math.min(13.0, rideOrbitDist - (d - lastPinchDist) * 0.012));
+            if (isRidingAutoNow()) rideOrbitDistT = Math.max(4.2, Math.min(13.0, rideOrbitDistT - (d - lastPinchDist) * 0.012));
             else targetCamDist = Math.max(3.2, Math.min(11.0, targetCamDist - (d - lastPinchDist) * 0.015));
           }
           lastPinchDist = d;
@@ -5428,7 +5437,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ROUTE_SPEC
             const dy = e.clientY - prev.y;
             orbitTouches.set(e.pointerId, { x: e.clientX, y: e.clientY });
             if (orbitTouches.size === 1) {
-              if (isRidingAutoNow()) { rideOrbitYaw -= dx * 0.007; rideOrbitPitch = Math.max(-0.5, Math.min(0.85, rideOrbitPitch + dy * 0.0055)); }
+              if (isRidingAutoNow()) { rideOrbitYawT -= dx * 0.007; rideOrbitPitchT = Math.max(-0.5, Math.min(0.85, rideOrbitPitchT + dy * 0.0055)); }
               else { targetCamYaw -= dx * 0.0065; targetCamPitch = Math.max(-0.55, Math.min(0.92, targetCamPitch + dy * 0.005)); }
             } else {
               updatePinch();
@@ -5441,7 +5450,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ROUTE_SPEC
         const dy = e.clientY - lastY;
         lastX = e.clientX;
         lastY = e.clientY;
-        if (isRidingAutoNow()) { rideOrbitYaw -= dx * 0.006; rideOrbitPitch = Math.max(-0.5, Math.min(0.85, rideOrbitPitch + dy * 0.0045)); }
+        if (isRidingAutoNow()) { rideOrbitYawT -= dx * 0.006; rideOrbitPitchT = Math.max(-0.5, Math.min(0.85, rideOrbitPitchT + dy * 0.0045)); }
         else { targetCamYaw -= dx * 0.0055; targetCamPitch = Math.max(-0.55, Math.min(0.92, targetCamPitch + dy * 0.0045)); }
       });
 
@@ -5461,7 +5470,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ROUTE_SPEC
         "wheel",
         (e) => {
           if (!gameStarted) return;
-          if (isRidingAutoNow()) rideOrbitDist = Math.max(4.2, Math.min(13.0, rideOrbitDist + e.deltaY * 0.004));
+          if (isRidingAutoNow()) rideOrbitDistT = Math.max(4.2, Math.min(13.0, rideOrbitDistT + e.deltaY * 0.004));
           else targetCamDist = Math.max(3.2, Math.min(11.0, targetCamDist + e.deltaY * 0.004));
           e.preventDefault();
         },
@@ -5898,6 +5907,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ROUTE_SPEC
       function mergeStaticWorldMeshes(root) {
         root.updateMatrixWorld(true);
         const excludedRoots = new Set();
+        for (const sf of santaFlyers) if (sf && sf.g) excludedRoots.add(sf.g);
         if (bikeGroup) excludedRoots.add(bikeGroup);
         if (portalRings && portalRings.length && portalRings[0].parent) excludedRoots.add(portalRings[0].parent);
         for (const po of portalOrbiters) if (po && po.obj) excludedRoots.add(po.obj);
@@ -6356,34 +6366,64 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ROUTE_SPEC
           const ridingAuto = activeWorld === 1 && ((mySeat === "driver" && bikeAutoDriving) || bikeState.driving);
           let safeCamPos;
           let camLerpRate = 15;
+          let orbitRigid = false;
           if (ridingAuto) {
-            const orbitOn = Math.abs(rideOrbitYaw) > 0.002 || Math.abs(rideOrbitPitch) > 0.002 || Math.abs(rideOrbitDist - 6.8) > 0.05;
+            // Round 12: orbit mượt khi xe đang chạy — làm mượt input, heading nền, sàn; bám chặt (rigid) khi orbit
+            const kIn = 1 - Math.exp(-18 * dt);
+            rideOrbitYaw += (rideOrbitYawT - rideOrbitYaw) * kIn;
+            rideOrbitPitch += (rideOrbitPitchT - rideOrbitPitch) * kIn;
+            rideOrbitDist += (rideOrbitDistT - rideOrbitDist) * (1 - Math.exp(-12 * dt));
             routeTangentAt(Math.max(0, Math.min(1, bikeProgress)), _camLookAhead);
-            lookTX = targetPos.x + _camLookAhead.x * (orbitOn ? 0.7 : 3.4);
-            lookTZ = targetPos.z + _camLookAhead.z * (orbitOn ? 0.7 : 3.4);
-            lookTY = targetPos.y + 0.12;
+            const baseTarget = Math.atan2(-_camLookAhead.x, -_camLookAhead.z);
+            if (rideBaseYaw === null) rideBaseYaw = baseTarget;
+            const orbitOn = Math.abs(rideOrbitYaw) > 0.002 || Math.abs(rideOrbitPitch) > 0.002 || Math.abs(rideOrbitDist - 6.8) > 0.05;
             if (orbitOn) {
+              rideBaseYaw = lerpAngle(rideBaseYaw, baseTarget, 1 - Math.exp(-9 * dt));
               const r = rideOrbitDist;
-              const yawO = Math.atan2(-_camLookAhead.x, -_camLookAhead.z) + rideOrbitYaw;
+              const yawO = rideBaseYaw + rideOrbitYaw;
               const pitchO = Math.max(-0.42, Math.min(0.95, 0.22 + rideOrbitPitch));
               const cp = Math.cos(pitchO), sp = Math.sin(pitchO);
               let ox = targetPos.x + Math.sin(yawO) * cp * r;
               let oy = targetPos.y + sp * r;
               let oz = targetPos.z + Math.cos(yawO) * cp * r;
-              const gyO = terrainHeightAt(ox, oz);
-              if (oy < gyO + 1.25) oy = gyO + 1.25;
+              const gyO = terrainHeightAt(ox, oz) + 1.2;
+              if (rideOrbitFloorY === null) rideOrbitFloorY = gyO;
+              else rideOrbitFloorY += (gyO - rideOrbitFloorY) * (1 - Math.exp(-7 * dt));
+              if (oy < rideOrbitFloorY) oy = rideOrbitFloorY;
               if (bikeProgress > TUNNEL.tStart - 0.004 && bikeProgress < TUNNEL.tEnd + 0.004) {
-                const riO = nearestRoute(ox, oz);
+                routePointAt(Math.max(0, Math.min(1, bikeProgress)), _camRail);
                 const hw = TUNNEL.halfWidth - 1.0;
-                if (riO.d > hw) { const kO = hw / Math.max(0.001, riO.d); ox = riO.px + (ox - riO.px) * kO; oz = riO.pz + (oz - riO.pz) * kO; }
-                const loO = riO.y + 1.25, hiO = riO.y + 3.9;
+                const tx = _camLookAhead.x, tz = _camLookAhead.z;
+                const rx = -tz, rz = tx;
+                let fwd = (ox - _camRail.x) * tx + (oz - _camRail.z) * tz;
+                let lat = (ox - _camRail.x) * rx + (oz - _camRail.z) * rz;
+                if (lat > hw) lat = hw; else if (lat < -hw) lat = -hw;
+                const fwdMax = Math.max(3.2, hw * 1.4);
+                if (fwd > fwdMax) fwd = fwdMax; else if (fwd < -fwdMax) fwd = -fwdMax;
+                ox = _camRail.x + tx * fwd + rx * lat;
+                oz = _camRail.z + tz * fwd + rz * lat;
+                const pathY = _camRail.y;
+                const loO = pathY + 1.1, hiO = pathY + 3.6;
                 if (oy < loO) oy = loO; else if (oy > hiO) oy = hiO;
               }
+              const BACK = 6.8;
+              const cT = Math.max(0, Math.min(1, bikeProgress)) - BACK / ROUTE_LENGTH;
+              if (cT >= 0) roadCurve.getPointAt(cT, _camRail); else { roadCurve.getPointAt(0, _camRail); roadCurve.getTangentAt(0, _camTanRail); const off = cT * ROUTE_LENGTH; _camRail.x += _camTanRail.x * off; _camRail.z += _camTanRail.z * off; }
+              const railY = terrainHeightAt(_camRail.x, _camRail.z) + 2.85;
+              if (!rideOrbitWasOn) rideOrbitBlend = 0;
+              rideOrbitBlend = Math.min(1, rideOrbitBlend + dt / 0.22);
+              const eb = rideOrbitBlend * rideOrbitBlend * (3 - 2 * rideOrbitBlend);
               safeCamPos = desiredCamPos;
-              safeCamPos.set(ox, oy, oz);
+              safeCamPos.set(_camRail.x + (ox - _camRail.x) * eb, railY + (oy - railY) * eb, _camRail.z + (oz - _camRail.z) * eb);
+              lookTX = targetPos.x + _camLookAhead.x * (3.4 + (1.1 - 3.4) * eb);
+              lookTZ = targetPos.z + _camLookAhead.z * (3.4 + (1.1 - 3.4) * eb);
+              lookTY = targetPos.y + 0.12;
               camYaw = targetCamYaw = yawO; camPitch = targetCamPitch = pitchO; camDist = targetCamDist = r;
               camLerpRate = 16;
+              rideOrbitWasOn = true;
+              orbitRigid = true;
             } else {
+              rideOrbitWasOn = false; rideOrbitBlend = 0; rideOrbitFloorY = null; rideBaseYaw = baseTarget;
               const BACK = 6.8;
               const cT = Math.max(0, Math.min(1, bikeProgress)) - BACK / ROUTE_LENGTH;
               if (cT >= 0) roadCurve.getPointAt(cT, _camRail); else { roadCurve.getPointAt(0, _camRail); roadCurve.getTangentAt(0, _camTanRail); const off = cT * ROUTE_LENGTH; _camRail.x += _camTanRail.x * off; _camRail.z += _camTanRail.z * off; }
@@ -6398,9 +6438,14 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ROUTE_SPEC
           } else {
             safeCamPos = constrainCameraPosition(targetPos, desiredCamPos);
           }
-          camPosCurrent.lerp(safeCamPos, 1 - Math.exp(-camLerpRate * dt));
-          _lookTarget.set(lookTX, lookTY, lookTZ);
-          camLookCurrent.lerp(_lookTarget, 1 - Math.exp(-camLerpRate * dt));
+          if (orbitRigid) {
+            camPosCurrent.copy(safeCamPos);
+            camLookCurrent.set(lookTX, lookTY, lookTZ);
+          } else {
+            camPosCurrent.lerp(safeCamPos, 1 - Math.exp(-camLerpRate * dt));
+            _lookTarget.set(lookTX, lookTY, lookTZ);
+            camLookCurrent.lerp(_lookTarget, 1 - Math.exp(-camLerpRate * dt));
+          }
           camera.position.copy(camPosCurrent);
           camera.lookAt(camLookCurrent);
           // FOV rộng nhẹ khi tự lái nhanh để cảm nhận tốc độ
@@ -6575,13 +6620,27 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ROUTE_SPEC
         }
 
         // Xe kéo ông già Noel: quỹ đạo thấp & gần hơn, bắt đầu ở phía trước (hướng -Z) để thấy rõ
-        const sleighAngle = -Math.PI / 2 + t * 0.05;
+        const sleighAngle = -Math.PI / 2 + t * 0.10;
         const sleighR = 106;
         skySleigh.position.set(
           Math.cos(sleighAngle) * sleighR,
-          36 + Math.sin(sleighAngle * 2 + 0.4) * 4.2 + Math.sin(t * 0.9) * 0.8,
+          36 + Math.sin(sleighAngle * 2 + 0.4) * 4.2 + Math.sin(t * 1.7) * 1.7,
           Math.sin(sleighAngle) * sleighR
         );
+        skySleigh.rotation.z = Math.sin(t * 2.4) * 0.07;
+        const _sfIdx = Math.floor(t * 8) % skySleighFrames.length;
+        if (_sfIdx !== skySleighFrameIdx) { skySleighFrameIdx = _sfIdx; skySleighSprite.material.map = skySleighFrames[_sfIdx]; }
+        for (const _sf of santaFlyers) {
+          const _sa = _sf.a0 + t * _sf.speed;
+          _sf.g.position.set(_sf.cx + Math.cos(_sa) * _sf.r, _sf.h + Math.sin(t * 1.6 + _sf.a0 * 2) * 0.85, _sf.cz + Math.sin(_sa) * _sf.r);
+          _sf.g.rotation.y = -(_sa + Math.PI / 2);
+          _sf.g.rotation.z = Math.sin(t * 2.2) * 0.06;
+          _sf.g.rotation.x = Math.sin(t * 1.8 + 0.7) * 0.035;
+          const _legT = t * 10.5;
+          _sf.deers.forEach((d, di) => {
+            d.legs.forEach((leg, li) => { leg.rotation.x = Math.sin(_legT + di * 1.9 + (li % 2 ? Math.PI : 0)) * 0.62; });
+          });
+        }
 
         renderer.render(scene, camera);
         if (_pfOn && window.__PROF__) {
@@ -6804,6 +6863,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ROUTE_SPEC
         galaxyVista() { return { exists: !!galaxyVistaMesh, visible: !!(galaxyVistaMesh && galaxyVistaMesh.visible), ok: !!window.__GALAXY_VISTA_OK__ }; },
         journeyState() { return { journey: { started: journey.started, running: journey.running, paused: journey.paused, completed: journey.completed, elapsedMs: journey.elapsedMs, startedAt: journey.startedAt }, progress: journeyProgressNow(), elapsed: journeyElapsedNow(), ws: wsConnected, inGalaxy: serverInGalaxy, token: sessionToken, orbit: { yaw: rideOrbitYaw, pitch: rideOrbitPitch, dist: rideOrbitDist }, resumeErr: window.__RESUME_ERR__ || null }; },
         roomState() { return { room: gameRoomCode, roomName: gameRoomName, role: myRole, ws: wsConnected, started: gameStarted, pendingEnter: !!pendingEnter, pendingResume: !!pendingResume, photos: window.__NOEL_ROOM_PHOTOS__ ? Object.keys(window.__NOEL_ROOM_PHOTOS__) : [] }; },
+        santaState() { return { sky: { x: +skySleigh.position.x.toFixed(2), y: +skySleigh.position.y.toFixed(2), z: +skySleigh.position.z.toFixed(2), frame: skySleighFrameIdx }, flyers: santaFlyers.map((sf) => ({ x: +sf.g.position.x.toFixed(2), y: +sf.g.position.y.toFixed(2), z: +sf.g.position.z.toFixed(2), legs: sf.deers.map((d) => d.legs.map((l) => +l.rotation.x.toFixed(2))) })) }; },
         setTimeScale(s) { debugTimeScale = Math.max(0.05, Math.min(400, Number(s) || 1)); return debugTimeScale; },
         profStart() { window.__PROF_ON__ = true; window.__PROF__ = { t: [], js: [], dt: [], prog: [], calls: [], tex: [], geo: [], heap: [], bp: [], bx: [], by: [], bz: [], cx: [], cy: [], cz: [] }; return true; },
         profStop() { window.__PROF_ON__ = false; return window.__PROF__; },

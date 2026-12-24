@@ -21,7 +21,7 @@ body.room-flow #warp-flash { display: none !important; }
 body.room-flow { overflow: hidden; }
 
 .rs {
-  position: fixed; inset: 0; z-index: 20000;  display: flex; align-items: center; justify-content: center;
+  position: fixed; inset: 0; z-index: 20000;  display: flex; align-items: flex-start; justify-content: flex-start;
   padding: max(20px, env(safe-area-inset-top, 0px)) 18px max(20px, env(safe-area-inset-bottom, 0px));
   background:
     radial-gradient(1100px 680px at 50% 8%, #24335f 0%, rgba(11, 18, 38, 0) 62%),
@@ -32,6 +32,9 @@ body.room-flow { overflow: hidden; }
   -webkit-tap-highlight-color: transparent;
 }
 .rs.on { opacity: 1; }
+#rs-entry-view { margin: auto; width: 100%; display: flex; justify-content: center; }
+#rs-entry-view[hidden] { display: none !important; }
+#rs-role-view { margin: auto; }
 .rs[hidden] { display: none !important; }
 .rs::before {
   content: ""; position: absolute; inset: 0; pointer-events: none; opacity: .75;

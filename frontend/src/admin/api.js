@@ -116,11 +116,12 @@ function serverMessage(data) {
   return '';
 }
 
-async function request(path, { method = 'GET', body, auth = true, token = null, timeout = DEFAULT_TIMEOUT } = {}) {
+async function request(path, { method = 'GET', body, auth = true, token = null, timeout = DEFAULT_TIMEOUT, headers: extraHeaders = null } = {}) {
   const headers = { Accept: 'application/json' };
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   const tok = token || (auth ? loadSession()?.token : null) || null;
   if (tok) headers.Authorization = `Bearer ${tok}`;
+  if (extraHeaders) Object.assign(headers, extraHeaders);
 
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeout);

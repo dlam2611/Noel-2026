@@ -1257,7 +1257,6 @@ function openRoomDetail(code, { fresh = false } = {}) {
   const photosCountEl = $('#photos-count', el);
   const passEl = $('[data-detail-pass]', el);
   const passToggle = $('[data-detail-eye]', el);
-
   $$('[data-close]', el).forEach((b) => b.addEventListener('click', () => entry.dismiss()));
 
   /* --- mã / mật khẩu --- */
