@@ -1,0 +1,3126 @@
+/* ==========================================================================
+   NOEL TUYẾT 3D — Giao diện "Đêm Giáng Sinh trên những ngọn đồi tuyết"
+   Premium cinematic editorial UI: midnight-ink frosted glass, frost blue,
+   champagne gold. Self-contained replacement for the original <style> block.
+
+   Fonts (add to <head>, before this stylesheet):
+
+
+
+   Offline fallback: Georgia / "Times New Roman" serif + Segoe UI / system-ui.
+
+   State classes contract (preserved + new):
+     #select-screen.hidden ............ select screen fades out (existing JS)
+     #hud-controls.visible ............ joystick + auto-run shown (existing JS)
+     #hud-right.visible ............... sit + jump shown (existing JS)
+     #bike-ui.visible ................. bike buttons shown (existing JS)
+     #auto-run-btn.active, #sit-btn.active, #btn-autodrive.active (existing JS)
+     #joy-base.dragging ............... joystick grabbed (existing JS)
+     #role-toast.show ................. toast visible (existing JS)
+     #room-full-screen.visible ........ room-full card (existing JS)
+     #warp-flash.active ............... teleport flash (existing JS)
+     .char-btn.taken .................. role taken (existing JS)
+     body.in-game ..................... NEW: shows journey HUD, minimap, hint
+     body.world2 ...................... NEW: hides journey HUD/minimap, shows world chip
+     body.cinematic ................... OPTIONAL: letterbox bars (warp / auto-hike)
+     #stage-banner.show ............... NEW: stage announcement visible
+     #journey-btn.active .............. NEW: guided auto-hike running
+   ========================================================================== */
+
+/* --------------------------------------------------------------------------
+   0. Tokens
+   -------------------------------------------------------------------------- */
+:root {
+  --ink-0: #040814;
+  --ink-1: #070e22;
+  --ink-2: #0b1730;
+  --ink-3: #12213f;
+  --frost: #bfe3ff;
+  --frost-2: #7dd3fc;
+  --gold: #f6d28b;
+  --gold-2: #e8b86a;
+  --gold-3: #c9974e;
+  --amber: #ffbf7a;
+  --paper: #fbf7ee;
+  --text: #f4f7ff;
+  --text-dim: rgba(226, 236, 255, 0.74);
+  --text-faint: rgba(214, 228, 250, 0.52);
+  --hair: rgba(246, 210, 139, 0.28);
+  --hair-cool: rgba(190, 227, 255, 0.18);
+  --glass: linear-gradient(158deg, rgba(18, 33, 66, 0.62) 0%, rgba(6, 12, 28, 0.76) 100%);
+  --glass-strong: linear-gradient(158deg, rgba(15, 29, 60, 0.86) 0%, rgba(4, 9, 22, 0.92) 100%);
+  --serif: "Playfair Display", "Cormorant Garamond", Georgia, "Times New Roman", serif;
+  --serif-poetic: "Cormorant Garamond", "Playfair Display", Georgia, "Times New Roman", serif;
+  --sans: "Be Vietnam Pro", "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-soft: cubic-bezier(0.4, 0, 0.2, 1);
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+}
+
+/* --------------------------------------------------------------------------
+   1. Reset & base (from the original stylesheet, extended)
+   -------------------------------------------------------------------------- */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+* {
+  -webkit-tap-highlight-color: transparent;
+}
+html,
+body {
+  width: 100%;
+  height: 100%;
+  height: 100dvh;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  background: var(--ink-0);
+  color: var(--text);
+  font-family: var(--sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+button {
+  font-family: inherit;
+  color: inherit;
+  -webkit-appearance: none;
+  appearance: none;
+}
+button:focus-visible {
+  outline: 1px solid var(--gold);
+  outline-offset: 3px;
+}
+svg {
+  display: block;
+}
+
+/* --------------------------------------------------------------------------
+   2. Cinematic FX layers (non-blocking, behind all HUD)
+   -------------------------------------------------------------------------- */
+#ui-fx {
+  position: fixed;
+  inset: 0;
+  z-index: 12;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.9s ease;
+  overflow: hidden;
+}
+body.in-game #ui-fx {
+  opacity: 1;
+}
+#ui-fx .fx-shade {
+  position: absolute;
+  left: 0;
+  right: 0;
+  pointer-events: none;
+}
+#ui-fx .fx-shade-top {
+  top: 0;
+  height: clamp(110px, 22vh, 220px);
+  background: linear-gradient(180deg, rgba(3, 7, 18, 0.62) 0%, rgba(3, 7, 18, 0.28) 42%, rgba(3, 7, 18, 0) 100%);
+}
+#ui-fx .fx-shade-bottom {
+  bottom: 0;
+  height: clamp(130px, 26vh, 250px);
+  background: linear-gradient(0deg, rgba(3, 7, 18, 0.55) 0%, rgba(3, 7, 18, 0.2) 46%, rgba(3, 7, 18, 0) 100%);
+}
+#ui-fx .fx-vignette {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at 50% 46%, rgba(2, 5, 14, 0) 40%, rgba(2, 5, 14, 0.26) 76%, rgba(2, 5, 14, 0.58) 100%);
+}
+#ui-fx .fx-grain {
+  position: absolute;
+  inset: 0;
+  opacity: 0.05;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.6'/%3E%3C/svg%3E");
+  background-size: 160px 160px;
+  mix-blend-mode: overlay;
+}
+/* Optional letterbox bars: toggle document.body.classList 'cinematic' */
+#cine-bars {
+  position: fixed;
+  inset: 0;
+  z-index: 11;
+  pointer-events: none;
+}
+#cine-bars::before,
+#cine-bars::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 0;
+  background: #02050d;
+  transition: height 0.9s var(--ease-out);
+}
+#cine-bars::before {
+  top: 0;
+}
+#cine-bars::after {
+  bottom: 0;
+}
+body.cinematic #cine-bars::before,
+body.cinematic #cine-bars::after {
+  height: clamp(16px, 4.6vh, 52px);
+}
+
+/* --------------------------------------------------------------------------
+   3. Select screen — live 3D scene stays the hero
+   -------------------------------------------------------------------------- */
+#select-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  padding: calc(var(--safe-top) + clamp(18px, 4vh, 40px)) clamp(14px, 3vw, 40px) calc(var(--safe-bottom) + clamp(14px, 3vh, 30px));
+  overflow: hidden;
+  text-align: center;
+  pointer-events: auto;
+  /* Transparent centre: only the top (title) and bottom (dock) are darkened. */
+  background:
+    linear-gradient(180deg, rgba(3, 7, 18, 0.88) 0%, rgba(3, 7, 18, 0.66) 14%, rgba(3, 7, 18, 0.34) 26%, rgba(3, 7, 18, 0.08) 38%, rgba(3, 7, 18, 0) 50%, rgba(3, 7, 18, 0.46) 78%, rgba(3, 6, 16, 0.9) 100%),
+    radial-gradient(120% 86% at 50% 42%, rgba(3, 7, 18, 0) 36%, rgba(3, 7, 18, 0.42) 100%);
+  transition: opacity 0.55s var(--ease-out), visibility 0.55s ease;
+}
+#select-screen.hidden {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.select-header {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: clamp(7px, 1.3vh, 13px);
+  max-width: min(1000px, 100%);
+  margin-top: clamp(0px, 1.2vh, 14px);
+  pointer-events: none;
+}
+/* Soft pool of ink behind the title so the serif stays crisp over bright snow / the tree. */
+.select-header::before {
+  content: "";
+  position: absolute;
+  inset: -34px -70px -26px;
+  z-index: -1;
+  background: radial-gradient(ellipse at 50% 44%, rgba(3, 7, 18, 0.62) 0%, rgba(3, 7, 18, 0.38) 44%, rgba(3, 7, 18, 0) 72%);
+  pointer-events: none;
+}
+
+.select-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(8px, 1.4vw, 16px);
+  margin: 0;
+  font-family: var(--sans);
+  font-size: clamp(8.5px, 0.95vw, 10.5px);
+  font-weight: 500;
+  letter-spacing: 0.32em;
+  text-transform: uppercase;
+  color: var(--gold);
+  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.85);
+  white-space: nowrap;
+}
+.select-eyebrow::before,
+.select-eyebrow::after {
+  content: "";
+  display: block;
+  flex: none;
+  width: clamp(18px, 4vw, 56px);
+  height: 1px;
+  background: linear-gradient(90deg, rgba(246, 210, 139, 0), rgba(246, 210, 139, 0.75));
+}
+.select-eyebrow::after {
+  background: linear-gradient(270deg, rgba(246, 210, 139, 0), rgba(246, 210, 139, 0.75));
+}
+
+.select-title {
+  margin: 0;
+  font-family: var(--serif);
+  font-weight: 600;
+  font-size: clamp(46px, 6.6vw, 92px);
+  line-height: 0.98;
+  letter-spacing: -0.012em;
+  color: var(--paper);
+  text-shadow: 0 8px 44px rgba(0, 0, 0, 0.68), 0 2px 5px rgba(0, 0, 0, 0.45);
+  white-space: nowrap;
+}
+.select-title em {
+  display: inline-block;
+  font-style: italic;
+  font-weight: 500;
+  padding: 0 0.05em 0 0.01em;
+  background: linear-gradient(180deg, #fff7e6 6%, #f6d28b 52%, #c9974e 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 10px 26px rgba(0, 0, 0, 0.5));
+  text-shadow: none;
+}
+.select-title .title-num {
+  display: inline-block;
+  font-family: var(--serif);
+  font-style: italic;
+  font-weight: 500;
+  font-size: 0.48em;
+  letter-spacing: 0.04em;
+  vertical-align: 0.34em;
+  margin-left: 0.1em;
+  color: var(--gold);
+  text-shadow: 0 4px 22px rgba(0, 0, 0, 0.6);
+}
+
+.select-ornament {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  color: var(--gold);
+  opacity: 0.9;
+}
+.select-ornament span {
+  width: clamp(26px, 5vw, 58px);
+  height: 1px;
+  background: linear-gradient(90deg, rgba(246, 210, 139, 0), rgba(246, 210, 139, 0.65));
+}
+.select-ornament span:last-child {
+  background: linear-gradient(270deg, rgba(246, 210, 139, 0), rgba(246, 210, 139, 0.65));
+}
+.select-ornament svg {
+  width: 11px;
+  height: 11px;
+  fill: currentColor;
+  filter: drop-shadow(0 0 8px rgba(246, 210, 139, 0.65));
+}
+
+.select-tagline {
+  margin: 0;
+  max-width: 620px;
+  font-family: var(--serif-poetic);
+  font-style: italic;
+  font-weight: 500;
+  font-size: clamp(16px, 1.75vw, 22px);
+  line-height: 1.35;
+  letter-spacing: 0.01em;
+  color: rgba(246, 240, 226, 0.9);
+  text-shadow: 0 2px 16px rgba(0, 0, 0, 0.9), 0 1px 3px rgba(0, 0, 0, 0.6);
+  text-wrap: balance;
+}
+
+/* Bottom frosted dock */
+.select-dock {
+  position: relative;
+  z-index: 2;
+  width: min(900px, 100%);
+  padding: clamp(11px, 1.8vh, 16px) clamp(14px, 2.4vw, 26px) clamp(9px, 1.6vh, 14px);
+  border-radius: 26px;
+  border: 1px solid rgba(246, 210, 139, 0.22);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.06) 0%, rgba(255, 255, 255, 0) 38%),
+    linear-gradient(158deg, rgba(15, 29, 60, 0.7) 0%, rgba(5, 10, 24, 0.82) 100%);
+  backdrop-filter: blur(26px) saturate(1.25);
+  -webkit-backdrop-filter: blur(26px) saturate(1.25);
+  box-shadow: 0 36px 90px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 0 0 1px rgba(2, 5, 14, 0.35);
+  pointer-events: auto;
+}
+.select-dock::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 14%;
+  right: 14%;
+  height: 1px;
+  background: linear-gradient(90deg, rgba(246, 210, 139, 0), rgba(246, 210, 139, 0.7), rgba(246, 210, 139, 0));
+  pointer-events: none;
+}
+
+.select-route {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 6px clamp(10px, 2.2vw, 24px);
+  margin: 0 0 clamp(9px, 1.6vh, 14px);
+  padding: 0 0 clamp(8px, 1.4vh, 12px);
+  border-bottom: 1px solid rgba(190, 227, 255, 0.11);
+}
+.route-stat {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-family: var(--sans);
+  font-size: 9.5px;
+  font-weight: 500;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: rgba(224, 235, 255, 0.72);
+  white-space: nowrap;
+}
+.route-stat svg {
+  width: 15px;
+  height: 15px;
+  flex: none;
+  fill: none;
+  stroke: var(--gold);
+  stroke-width: 1.25;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0.9;
+}
+.route-stat b {
+  font-family: var(--serif);
+  font-weight: 600;
+  font-size: 17px;
+  line-height: 1;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--gold);
+  margin-right: 1px;
+  text-shadow: 0 0 18px rgba(246, 210, 139, 0.35);
+}
+.route-sep {
+  flex: none;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: rgba(246, 210, 139, 0.55);
+  transform: rotate(45deg);
+}
+
+/* Character cards */
+.choices {
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
+  gap: clamp(9px, 1.5vw, 18px);
+}
+.char-btn {
+  position: relative;
+  flex: 0 1 300px;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 11px 15px 11px 13px;
+  border-radius: 18px;
+  border: 1px solid rgba(190, 227, 255, 0.18);
+  background: linear-gradient(150deg, rgba(255, 255, 255, 0.09) 0%, rgba(255, 255, 255, 0.02) 46%, rgba(9, 18, 40, 0.55) 100%);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  transition: transform 0.35s var(--ease-out), border-color 0.35s ease, box-shadow 0.35s ease, background 0.35s ease;
+}
+.char-btn::before {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  padding: 1px;
+  background: linear-gradient(135deg, rgba(255, 238, 198, 0.95) 0%, rgba(246, 210, 139, 0.35) 34%, rgba(125, 211, 252, 0.35) 68%, rgba(246, 210, 139, 0.55) 100%);
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+  opacity: 0;
+  transition: opacity 0.35s ease;
+  pointer-events: none;
+}
+.char-btn:hover,
+.char-btn:focus-visible {
+  outline: none;
+  transform: translateY(-5px);
+  border-color: rgba(246, 210, 139, 0.62);
+  background: linear-gradient(150deg, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0.04) 46%, rgba(14, 28, 58, 0.64) 100%);
+  box-shadow: 0 20px 46px rgba(0, 0, 0, 0.5), 0 0 34px rgba(246, 210, 139, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+}
+.char-btn:hover::before,
+.char-btn:focus-visible::before {
+  opacity: 1;
+}
+.char-btn:active {
+  transform: translateY(-1px) scale(0.995);
+}
+
+.char-avatar {
+  position: relative;
+  flex: none;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 0 0 1px rgba(255, 255, 255, 0.2);
+}
+.char-avatar::after {
+  content: "";
+  position: absolute;
+  inset: -5px;
+  border-radius: 50%;
+  border: 1px solid rgba(246, 210, 139, 0.36);
+  opacity: 0.75;
+  transition: opacity 0.3s ease, inset 0.35s var(--ease-out), border-color 0.3s ease;
+  pointer-events: none;
+}
+.char-btn:hover .char-avatar::after,
+.char-btn:focus-visible .char-avatar::after {
+  inset: -6px;
+  opacity: 1;
+  border-color: rgba(246, 210, 139, 0.85);
+}
+.char-btn.male .char-avatar {
+  background:
+    radial-gradient(circle at 32% 26%, rgba(255, 255, 255, 0.42) 0%, rgba(255, 255, 255, 0) 55%),
+    linear-gradient(150deg, #3f7fd0 0%, #1c3f7d 55%, #0c1e42 100%);
+}
+.char-btn.female .char-avatar {
+  background:
+    radial-gradient(circle at 32% 26%, rgba(255, 255, 255, 0.44) 0%, rgba(255, 255, 255, 0) 55%),
+    linear-gradient(150deg, #dd8f92 0%, #93394c 55%, #3a1526 100%);
+}
+.char-avatar svg {
+  width: 30px;
+  height: 30px;
+  fill: none;
+  stroke: #fff9ee;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  filter: drop-shadow(0 2px 5px rgba(0, 0, 0, 0.35));
+}
+.char-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  flex: 1;
+}
+.char-role {
+  font-family: var(--sans);
+  font-size: 8px;
+  font-weight: 500;
+  letter-spacing: 0.28em;
+  text-transform: uppercase;
+  color: rgba(246, 210, 139, 0.82);
+}
+.char-name {
+  font-family: var(--serif);
+  font-weight: 600;
+  font-size: clamp(24px, 2.3vw, 30px);
+  line-height: 1.06;
+  letter-spacing: 0.01em;
+  color: #fdf8ee;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.45);
+}
+.char-sub {
+  font-family: var(--sans);
+  font-size: 10px;
+  font-weight: 300;
+  letter-spacing: 0.05em;
+  color: rgba(214, 230, 252, 0.6);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.char-arrow {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 1px solid rgba(246, 210, 139, 0.3);
+  display: grid;
+  place-items: center;
+  color: var(--gold);
+  transition: background 0.3s ease, transform 0.35s var(--ease-out), border-color 0.3s ease;
+}
+.char-arrow svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.char-btn:hover .char-arrow,
+.char-btn:focus-visible .char-arrow {
+  background: rgba(246, 210, 139, 0.16);
+  border-color: rgba(246, 210, 139, 0.72);
+  transform: translateX(3px);
+}
+
+/* Existing JS adds .taken (role claimed) and .disabled on room full */
+.char-btn.taken,
+.char-btn:disabled {
+  opacity: 0.38;
+  pointer-events: none;
+  filter: grayscale(0.5);
+  transform: none;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.3);
+}
+.char-btn.taken::before,
+.char-btn:disabled::before {
+  opacity: 0;
+}
+
+.select-hint {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin: clamp(8px, 1.3vh, 11px) 0 0;
+  font-family: var(--sans);
+  font-size: 9px;
+  font-weight: 400;
+  letter-spacing: 0.26em;
+  text-transform: uppercase;
+  color: rgba(222, 236, 255, 0.6);
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.8);
+}
+.select-hint::before,
+.select-hint::after {
+  content: "";
+  width: 22px;
+  height: 1px;
+  background: rgba(190, 227, 255, 0.22);
+}
+
+/* --------------------------------------------------------------------------
+   4. In-game journey HUD (top-left): brand + panel + "Hành trình 60s"
+   Visible only when <body class="in-game">. Hidden in world 2.
+   -------------------------------------------------------------------------- */
+#journey-hud {
+  position: fixed;
+  z-index: 16;
+  left: calc(var(--safe-left) + clamp(14px, 2vw, 26px));
+  top: calc(var(--safe-top) + clamp(12px, 2.2vh, 24px));
+  width: min(360px, calc(100vw - 32px));
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(-8px);
+  transition: opacity 0.6s ease 0.15s, transform 0.75s var(--ease-out) 0.15s, visibility 0.6s ease 0.15s;
+}
+body.in-game #journey-hud {
+  opacity: 1;
+  visibility: visible;
+  transform: none;
+}
+body.world2 #journey-hud {
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(-8px);
+  transition-delay: 0s;
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 2px;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.7);
+}
+.brand-mark {
+  width: 19px;
+  height: 19px;
+  flex: none;
+  color: var(--gold);
+  filter: drop-shadow(0 0 8px rgba(246, 210, 139, 0.45));
+}
+.brand-name {
+  font-family: var(--sans);
+  font-size: 9px;
+  font-weight: 500;
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+  color: rgba(244, 247, 255, 0.84);
+  white-space: nowrap;
+}
+.brand-name em {
+  font-family: var(--serif);
+  font-style: italic;
+  font-weight: 500;
+  font-size: 12px;
+  letter-spacing: 0.02em;
+  text-transform: none;
+  color: var(--gold);
+  margin-left: 1px;
+}
+
+.journey-panel {
+  position: relative;
+  width: 100%;
+  padding: 13px 16px 11px;
+  border-radius: 18px;
+  border: 1px solid rgba(246, 210, 139, 0.2);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.055) 0%, rgba(255, 255, 255, 0) 36%),
+    linear-gradient(158deg, rgba(13, 26, 54, 0.66) 0%, rgba(4, 9, 22, 0.8) 100%);
+  backdrop-filter: blur(20px) saturate(1.2);
+  -webkit-backdrop-filter: blur(20px) saturate(1.2);
+  box-shadow: 0 18px 46px rgba(0, 0, 0, 0.44), inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 0 0 1px rgba(2, 5, 14, 0.35);
+}
+.journey-panel::before {
+  content: "";
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  top: 0;
+  height: 1px;
+  background: linear-gradient(90deg, rgba(246, 210, 139, 0), rgba(246, 210, 139, 0.6), rgba(246, 210, 139, 0));
+  pointer-events: none;
+}
+.journey-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 5px;
+}
+.journey-eyebrow {
+  margin: 0;
+  min-width: 0;
+  font-family: var(--sans);
+  font-size: 8px;
+  font-weight: 500;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: rgba(246, 210, 139, 0.86);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#journey-stage {
+  margin: 0;
+  font-family: var(--serif);
+  font-weight: 600;
+  font-size: clamp(23px, 2.3vw, 29px);
+  line-height: 1.08;
+  letter-spacing: 0.005em;
+  color: #fdf8ee;
+  text-shadow: 0 3px 18px rgba(0, 0, 0, 0.5);
+  overflow-wrap: anywhere;
+}
+#journey-stage-sub {
+  margin: 4px 0 0;
+  font-family: var(--sans);
+  font-weight: 300;
+  font-size: 10.5px;
+  line-height: 1.5;
+  letter-spacing: 0.012em;
+  color: rgba(214, 230, 252, 0.68);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  min-height: 1.5em;
+}
+.journey-progress {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 11px;
+}
+.journey-track {
+  position: relative;
+  flex: 1;
+  height: 18px;
+  display: flex;
+  align-items: center;
+}
+.journey-track::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 2px;
+  transform: translateY(-50%);
+  border-radius: 2px;
+  background: linear-gradient(90deg, rgba(190, 227, 255, 0.2) 0%, rgba(190, 227, 255, 0.1) 100%);
+}
+#journey-progress-fill {
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 0%;
+  height: 2px;
+  transform: translateY(-50%);
+  border-radius: 2px;
+  background: linear-gradient(90deg, rgba(246, 210, 139, 0.5) 0%, #f6d28b 62%, #fff3d6 100%);
+  box-shadow: 0 0 10px rgba(246, 210, 139, 0.55);
+  transition: width 0.32s linear;
+  z-index: 1;
+}
+#journey-progress-fill::after {
+  content: "";
+  position: absolute;
+  right: -4px;
+  top: 50%;
+  width: 8px;
+  height: 8px;
+  margin-top: -4px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 40% 35%, #fff 0%, #f6d28b 55%, #c9974e 100%);
+  box-shadow: 0 0 12px 2px rgba(246, 210, 139, 0.75), 0 0 24px rgba(246, 210, 139, 0.4);
+}
+.journey-stages {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  z-index: 2;
+}
+.jstage {
+  position: absolute;
+  top: 50%;
+  width: 6px;
+  height: 6px;
+  margin: -3px 0 0 -3px;
+  border-radius: 50%;
+  background: rgba(190, 227, 255, 0.3);
+  box-shadow: 0 0 0 2px rgba(6, 12, 28, 0.72);
+  transition: background 0.3s ease, box-shadow 0.3s ease, transform 0.3s var(--ease-out);
+}
+.jstage.done {
+  background: rgba(246, 210, 139, 0.8);
+}
+.jstage.current {
+  background: #fff3d6;
+  transform: scale(1.25);
+  box-shadow: 0 0 0 2px rgba(6, 12, 28, 0.82), 0 0 0 3px rgba(246, 210, 139, 0.6), 0 0 12px rgba(246, 210, 139, 0.85);
+}
+#journey-percent {
+  flex: none;
+  width: 44px;
+  text-align: right;
+  font-family: var(--serif);
+  font-weight: 600;
+  font-size: 17px;
+  line-height: 1;
+  letter-spacing: 0.02em;
+  color: var(--gold);
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.5);
+}
+.journey-foot {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 7px;
+}
+#journey-step {
+  font-family: var(--sans);
+  font-size: 8px;
+  font-weight: 500;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  color: rgba(214, 232, 255, 0.56);
+  white-space: nowrap;
+}
+.journey-timer {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  font-family: var(--sans);
+  font-size: 8px;
+  font-weight: 500;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: rgba(214, 232, 255, 0.55);
+  white-space: nowrap;
+}
+.journey-timer .timer-label {
+  font-size: 8px;
+}
+#journey-timer {
+  font-family: var(--serif);
+  font-weight: 600;
+  font-size: 15px;
+  line-height: 1;
+  letter-spacing: 0.03em;
+  color: var(--frost);
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 0 14px rgba(125, 211, 252, 0.35);
+}
+
+/* "Hành trình 60s" — guided auto-hike button (lead wires the click) */
+#journey-btn {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 14px 9px 11px;
+  border-radius: 999px;
+  border: 1px solid rgba(246, 210, 139, 0.3);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.06) 0%, rgba(255, 255, 255, 0) 40%),
+    linear-gradient(158deg, rgba(18, 34, 66, 0.74) 0%, rgba(5, 10, 24, 0.84) 100%);
+  backdrop-filter: blur(16px) saturate(1.2);
+  -webkit-backdrop-filter: blur(16px) saturate(1.2);
+  color: #fbf6ea;
+  font-family: var(--sans);
+  font-size: 10.5px;
+  font-weight: 500;
+  letter-spacing: 0.05em;
+  cursor: pointer;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  transition: transform 0.3s var(--ease-out), border-color 0.3s ease, background 0.3s ease, box-shadow 0.3s ease, color 0.3s ease;
+  touch-action: manipulation;
+}
+#journey-btn svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  fill: none;
+  stroke: var(--gold);
+  stroke-width: 1.35;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: stroke 0.3s ease;
+}
+#journey-btn .jb-arrow {
+  width: 12px;
+  height: 12px;
+  opacity: 0.7;
+  margin-left: 1px;
+}
+#journey-btn:hover {
+  transform: translateY(-2px);
+  border-color: rgba(246, 210, 139, 0.68);
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.45), 0 0 24px rgba(246, 210, 139, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+}
+#journey-btn:active {
+  transform: translateY(0) scale(0.98);
+}
+#journey-btn.active {
+  border-color: rgba(255, 240, 205, 0.9);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.5) 0%, rgba(255, 255, 255, 0) 45%),
+    linear-gradient(150deg, #fbe4b0 0%, #f6d28b 45%, #e8b86a 100%);
+  color: #1a1408;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35), 0 0 28px rgba(246, 210, 139, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.6);
+}
+#journey-btn.active svg {
+  stroke: #1a1408;
+}
+
+/* --------------------------------------------------------------------------
+   5. Minimap (top-right): square drawing space, circular inked ring
+   SVG viewBox = "0 0 100 100"; #minimap-dot / #minimap-portal use left/top %
+   in the same 0–100 space. Route path is set on #minimap-path (d).
+   Suggested world→map mapping (fits route x[-68,70], z[-250,10]):
+       u = 50 + (x - 1) * 0.29     (left %)
+       v = 50 + (z + 120) * 0.29   (top %)
+   -------------------------------------------------------------------------- */
+#minimap {
+  position: fixed;
+  z-index: 16;
+  top: calc(var(--safe-top) + clamp(14px, 2.2vh, 24px));
+  right: calc(var(--safe-right) + clamp(14px, 2vw, 26px));
+  width: clamp(124px, 10.6vw, 146px);
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(-8px) scale(0.97);
+  transform-origin: top right;
+  transition: opacity 0.6s ease 0.22s, transform 0.75s var(--ease-out) 0.22s, visibility 0.6s ease 0.22s;
+}
+body.in-game #minimap {
+  opacity: 1;
+  visibility: visible;
+  transform: none;
+}
+/* Explicit: Chrome can leave the <svg> inheriting the old hidden value after a
+   parent visibility transition (seen when the map is shown later, e.g. on bike).
+   Making the SVG explicitly visible whenever the map is shown fixes the route
+   path / contour / tick painting. The world2 hide rule still wins (excluded here). */
+body.in-game:not(.world2) .minimap-svg {
+  visibility: visible;
+}
+/* Never transition the SVG internals: the prefers-reduced-motion `*` rule sets a
+   tiny transition-duration on everything, and an inherited visibility transition
+   on the SVG path can lag behind the parent reveal under heavy frames (the route
+   would compute hidden). The map's reveal is the transition on #minimap itself. */
+.minimap-map,
+.minimap-svg,
+.minimap-svg * {
+  transition: none !important;
+}
+body.world2 #minimap {
+  opacity: 0;
+  visibility: hidden;
+  transition-delay: 0s;
+}
+.minimap-map {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 38%, #172d54 0%, #0a1730 52%, #050b1b 100%);
+  box-shadow: 0 18px 46px rgba(0, 0, 0, 0.5), 0 0 34px rgba(125, 211, 252, 0.1), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+.minimap-map::before {
+  content: "";
+  position: absolute;
+  inset: -5px;
+  border-radius: 50%;
+  border: 1px solid rgba(246, 210, 139, 0.36);
+  box-shadow: 0 0 0 1px rgba(6, 12, 28, 0.55);
+  pointer-events: none;
+}
+.minimap-map::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.15), inset 0 0 26px rgba(2, 5, 14, 0.7);
+  pointer-events: none;
+  z-index: 5;
+}
+.minimap-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  overflow: hidden;
+  z-index: 1;
+}
+.mm-north {
+  position: absolute;
+  left: 50%;
+  top: 5.5%;
+  transform: translateX(-50%);
+  z-index: 4;
+  font-family: var(--sans);
+  font-size: 6.5px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  color: rgba(246, 210, 139, 0.9);
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.9);
+  pointer-events: none;
+}
+#minimap-dot {
+  position: absolute;
+  left: 50%;
+  top: 88%;
+  width: 9px;
+  height: 9px;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: radial-gradient(circle at 38% 34%, #ffffff 0%, #d9f0ff 28%, #bfe3ff 52%, #7dd3fc 100%);
+  box-shadow: 0 0 0 1.5px rgba(4, 10, 24, 0.85), 0 0 10px 2px rgba(125, 211, 252, 0.75), 0 0 22px rgba(125, 211, 252, 0.45);
+  z-index: 6;
+  pointer-events: none;
+  transition: left 0.14s linear, top 0.14s linear;
+}
+#minimap-dot::after {
+  content: "";
+  position: absolute;
+  inset: -5px;
+  border-radius: 50%;
+  border: 1px solid rgba(125, 211, 252, 0.6);
+  animation: mmPulse 2.6s ease-out infinite;
+}
+@keyframes mmPulse {
+  0% {
+    transform: scale(0.6);
+    opacity: 0.9;
+  }
+  70% {
+    transform: scale(1.7);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1.7);
+    opacity: 0;
+  }
+}
+#minimap-portal {
+  position: absolute;
+  left: 49.7%;
+  top: 15.5%;
+  width: 20px;
+  height: 20px;
+  transform: translate(-50%, -50%);
+  display: grid;
+  place-items: center;
+  color: var(--gold);
+  z-index: 5;
+  pointer-events: none;
+  filter: drop-shadow(0 0 7px rgba(246, 210, 139, 0.85));
+}
+#minimap-portal svg {
+  width: 13px;
+  height: 13px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+#minimap-portal::before {
+  content: "";
+  position: absolute;
+  inset: -2px;
+  border-radius: 50%;
+  border: 1px solid rgba(246, 210, 139, 0.45);
+  animation: portalPulse 3.2s ease-in-out infinite;
+}
+@keyframes portalPulse {
+  0%,
+  100% {
+    transform: scale(0.85);
+    opacity: 0.35;
+  }
+  50% {
+    transform: scale(1.15);
+    opacity: 0.9;
+  }
+}
+.minimap-label {
+  position: absolute;
+  left: 50%;
+  bottom: -9px;
+  transform: translateX(-50%);
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(6, 12, 28, 0.92);
+  border: 1px solid rgba(246, 210, 139, 0.28);
+  font-family: var(--sans);
+  font-size: 7px;
+  font-weight: 500;
+  letter-spacing: 0.26em;
+  text-transform: uppercase;
+  color: rgba(246, 210, 139, 0.9);
+  white-space: nowrap;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.4);
+  z-index: 6;
+}
+
+/* World 2 chip (shown when body.world2) */
+#world-chip {
+  position: fixed;
+  z-index: 16;
+  left: calc(var(--safe-left) + clamp(14px, 2vw, 26px));
+  top: calc(var(--safe-top) + clamp(12px, 2.2vh, 24px));
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 9px 16px 9px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(190, 227, 255, 0.3);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.06) 0%, rgba(255, 255, 255, 0) 40%),
+    linear-gradient(158deg, rgba(20, 32, 70, 0.72) 0%, rgba(5, 10, 24, 0.84) 100%);
+  backdrop-filter: blur(16px) saturate(1.2);
+  -webkit-backdrop-filter: blur(16px) saturate(1.2);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  font-family: var(--sans);
+  font-size: 9px;
+  font-weight: 500;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  color: rgba(236, 244, 255, 0.88);
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(-6px);
+  pointer-events: none;
+  transition: opacity 0.6s ease 0.1s, transform 0.7s var(--ease-out) 0.1s, visibility 0.6s ease 0.1s;
+}
+#world-chip svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  fill: none;
+  stroke: var(--gold);
+  stroke-width: 1.3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+body.in-game.world2 #world-chip {
+  opacity: 1;
+  visibility: visible;
+  transform: none;
+}
+
+/* --------------------------------------------------------------------------
+   6. Stage announcement banner (top-centre, transient; .show toggles)
+   -------------------------------------------------------------------------- */
+#stage-banner {
+  position: fixed;
+  z-index: 17;
+  left: 50%;
+  top: clamp(76px, 10.5vh, 108px);
+  width: min(760px, calc(100vw - 48px));
+  transform: translate(-50%, -10px);
+  text-align: center;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.7s ease, transform 0.9s var(--ease-out), visibility 0.7s ease;
+}
+#stage-banner.show {
+  opacity: 1;
+  visibility: visible;
+  transform: translate(-50%, 0);
+}
+#stage-banner::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: min(820px, 108vw);
+  height: 240px;
+  transform: translate(-50%, -50%);
+  background: radial-gradient(ellipse at 50% 50%, rgba(3, 7, 18, 0.62) 0%, rgba(3, 7, 18, 0.34) 46%, rgba(3, 7, 18, 0) 72%);
+  z-index: -1;
+  pointer-events: none;
+}
+.stage-banner-inner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+}
+.stage-banner-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  font-family: var(--sans);
+  font-size: 9.5px;
+  font-weight: 500;
+  letter-spacing: 0.34em;
+  text-transform: uppercase;
+  color: var(--gold);
+  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.9);
+  white-space: nowrap;
+}
+.stage-banner-eyebrow::before,
+.stage-banner-eyebrow::after {
+  content: "";
+  display: block;
+  width: 0;
+  height: 1px;
+  background: linear-gradient(90deg, rgba(246, 210, 139, 0), rgba(246, 210, 139, 0.8));
+  transition: width 0.9s var(--ease-out) 0.18s;
+}
+.stage-banner-eyebrow::after {
+  background: linear-gradient(270deg, rgba(246, 210, 139, 0), rgba(246, 210, 139, 0.8));
+}
+#stage-banner.show .stage-banner-eyebrow::before,
+#stage-banner.show .stage-banner-eyebrow::after {
+  width: clamp(26px, 6vw, 68px);
+}
+#stage-banner-title {
+  margin: 0;
+  font-family: var(--serif);
+  font-weight: 600;
+  font-size: clamp(36px, 4.7vw, 58px);
+  line-height: 1.04;
+  letter-spacing: 0.004em;
+  color: #fdf9ef;
+  text-shadow: 0 6px 34px rgba(0, 0, 0, 0.78), 0 2px 4px rgba(0, 0, 0, 0.5);
+  opacity: 0;
+  transform: translateY(10px);
+  transition: opacity 0.8s ease 0.12s, transform 0.9s var(--ease-out) 0.12s;
+}
+#stage-banner-sub {
+  margin: 0;
+  max-width: 560px;
+  font-family: var(--serif-poetic);
+  font-style: italic;
+  font-weight: 500;
+  font-size: clamp(15px, 1.65vw, 20px);
+  line-height: 1.35;
+  color: rgba(242, 238, 226, 0.9);
+  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.9), 0 1px 3px rgba(0, 0, 0, 0.6);
+  opacity: 0;
+  transform: translateY(10px);
+  transition: opacity 0.8s ease 0.2s, transform 0.9s var(--ease-out) 0.2s;
+  text-wrap: balance;
+}
+#stage-banner.show #stage-banner-title,
+#stage-banner.show #stage-banner-sub {
+  opacity: 1;
+  transform: none;
+}
+
+/* --------------------------------------------------------------------------
+   7. Controls
+   -------------------------------------------------------------------------- */
+#hud-controls {
+  position: fixed;
+  left: calc(var(--safe-left) + clamp(14px, 2vw, 24px));
+  bottom: calc(var(--safe-bottom) + 26px);
+  z-index: 15;
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  gap: clamp(16px, 2.4vh, 26px);
+  pointer-events: none;
+}
+#hud-controls.visible {
+  display: flex;
+}
+#hud-right {
+  position: fixed;
+  right: calc(var(--safe-right) + clamp(14px, 2vw, 24px));
+  bottom: calc(var(--safe-bottom) + 26px);
+  z-index: 15;
+  display: none;
+  align-items: flex-end;
+  gap: clamp(10px, 1.4vw, 16px);
+  pointer-events: none;
+}
+#hud-right.visible {
+  display: flex;
+}
+
+.hud-circle-btn {
+  position: relative;
+  pointer-events: auto;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid rgba(190, 227, 255, 0.28);
+  background:
+    radial-gradient(circle at 50% 26%, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0) 56%),
+    linear-gradient(160deg, rgba(18, 34, 66, 0.62) 0%, rgba(5, 10, 24, 0.74) 100%);
+  backdrop-filter: blur(14px) saturate(1.2);
+  -webkit-backdrop-filter: blur(14px) saturate(1.2);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  color: #f4f8ff;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 0 0 1px rgba(4, 9, 22, 0.4);
+  transition: transform 0.2s var(--ease-out), border-color 0.25s ease, background 0.25s ease, box-shadow 0.25s ease;
+  touch-action: none;
+  -webkit-appearance: none;
+  appearance: none;
+}
+.hud-circle-btn::before {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  border-radius: 50%;
+  border: 1px solid rgba(190, 227, 255, 0.14);
+  pointer-events: none;
+  transition: border-color 0.25s ease, inset 0.25s ease;
+}
+.hud-circle-btn::after {
+  content: attr(data-label);
+  position: absolute;
+  left: 50%;
+  top: calc(100% + 7px);
+  transform: translateX(-50%);
+  font-family: var(--sans);
+  font-size: 7.5px;
+  font-weight: 500;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: rgba(226, 238, 255, 0.62);
+  white-space: nowrap;
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.85);
+  pointer-events: none;
+  transition: color 0.25s ease;
+}
+.hud-circle-btn svg {
+  width: 24px;
+  height: 24px;
+  fill: #f4f8ff;
+  filter: drop-shadow(0 1px 6px rgba(0, 0, 0, 0.45));
+  transition: fill 0.25s ease;
+}
+.hud-circle-btn:hover {
+  border-color: rgba(190, 227, 255, 0.55);
+  background:
+    radial-gradient(circle at 50% 26%, rgba(255, 255, 255, 0.2) 0%, rgba(255, 255, 255, 0) 56%),
+    linear-gradient(160deg, rgba(24, 44, 82, 0.7) 0%, rgba(7, 14, 30, 0.8) 100%);
+}
+.hud-circle-btn:hover::before {
+  inset: -6px;
+  border-color: rgba(190, 227, 255, 0.28);
+}
+.hud-circle-btn:active {
+  transform: scale(0.92);
+}
+.hud-circle-btn.active {
+  border-color: rgba(255, 240, 205, 0.9);
+  background:
+    radial-gradient(circle at 50% 26%, rgba(255, 255, 255, 0.5) 0%, rgba(255, 255, 255, 0) 56%),
+    linear-gradient(150deg, #fbe4b0 0%, #f6d28b 45%, #e8b86a 100%);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35), 0 0 26px rgba(246, 210, 139, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.65);
+}
+.hud-circle-btn.active svg {
+  fill: #1a1408;
+  filter: none;
+}
+.hud-circle-btn.active::after {
+  color: var(--gold);
+}
+
+#auto-run-btn {
+  width: 46px;
+  height: 46px;
+}
+#auto-run-btn svg {
+  width: 23px;
+  height: 23px;
+}
+#sit-btn {
+  width: 46px;
+  height: 46px;
+}
+#sit-btn svg {
+  width: 23px;
+  height: 23px;
+}
+#jump-btn {
+  width: 62px;
+  height: 62px;
+  border-color: rgba(246, 210, 139, 0.4);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.42), 0 0 24px rgba(246, 210, 139, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+#jump-btn svg {
+  width: 28px;
+  height: 28px;
+}
+#jump-btn:hover {
+  border-color: rgba(246, 210, 139, 0.75);
+}
+
+/* Joystick */
+#joy-base {
+  pointer-events: auto;
+  position: relative;
+  width: 96px;
+  height: 96px;
+  border-radius: 50%;
+  border: 1px solid rgba(190, 227, 255, 0.28);
+  background: radial-gradient(circle at 50% 34%, rgba(190, 227, 255, 0.14) 0%, rgba(20, 38, 72, 0.42) 44%, rgba(5, 10, 24, 0.6) 100%);
+  backdrop-filter: blur(12px) saturate(1.2);
+  -webkit-backdrop-filter: blur(12px) saturate(1.2);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.18), inset 0 0 26px rgba(125, 211, 252, 0.08);
+  touch-action: none;
+  transition: border-color 0.25s ease, box-shadow 0.25s ease;
+}
+#joy-base::before {
+  content: "";
+  position: absolute;
+  inset: 12px;
+  border-radius: 50%;
+  border: 1px dashed rgba(190, 227, 255, 0.16);
+  pointer-events: none;
+}
+#joy-base::after {
+  content: "Di chuyển";
+  position: absolute;
+  left: 50%;
+  top: calc(100% + 7px);
+  transform: translateX(-50%);
+  font-family: var(--sans);
+  font-size: 7.5px;
+  font-weight: 500;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: rgba(226, 238, 255, 0.62);
+  white-space: nowrap;
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.85);
+  pointer-events: none;
+}
+#joy-knob {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 38px;
+  height: 38px;
+  margin-left: -19px;
+  margin-top: -19px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 34% 28%, #ffffff 0%, #e6f4ff 22%, #bfe3ff 48%, #7dd3fc 78%, #4aa8d8 100%);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(255, 255, 255, 0.55), 0 0 22px rgba(125, 211, 252, 0.45), inset 0 1px 2px rgba(255, 255, 255, 0.8);
+  pointer-events: none;
+  transition: transform 0.1s ease-out, box-shadow 0.2s ease;
+  z-index: 2;
+}
+/* JS drives #joy-knob.style.transform = translate(dx,dy); do NOT add a base transform here. */
+#joy-base.dragging {
+  border-color: rgba(246, 210, 139, 0.7);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 0 26px rgba(125, 211, 252, 0.22);
+}
+#joy-base.dragging #joy-knob {
+  transition: none;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(255, 255, 255, 0.7), 0 0 30px rgba(125, 211, 252, 0.7), inset 0 1px 2px rgba(255, 255, 255, 0.9);
+}
+
+/* Bike pills */
+#bike-ui {
+  position: fixed;
+  left: 50%;
+  bottom: calc(var(--safe-bottom) + clamp(18px, 3vh, 28px));
+  transform: translateX(-50%);
+  z-index: 18;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  max-width: calc(100vw - 24px);
+  flex-wrap: wrap;
+  pointer-events: none;
+}
+#bike-ui.visible {
+  display: flex;
+}
+.bike-pill-btn {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 11px 18px;
+  border-radius: 999px;
+  border: 1px solid rgba(190, 227, 255, 0.28);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.06) 0%, rgba(255, 255, 255, 0) 40%),
+    linear-gradient(158deg, rgba(18, 34, 66, 0.74) 0%, rgba(5, 10, 24, 0.84) 100%);
+  backdrop-filter: blur(18px) saturate(1.2);
+  -webkit-backdrop-filter: blur(18px) saturate(1.2);
+  color: #fbf7ee;
+  font-family: var(--sans);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.03em;
+  cursor: pointer;
+  white-space: nowrap;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  transition: transform 0.2s var(--ease-out), border-color 0.25s ease, background 0.25s ease, box-shadow 0.25s ease;
+  touch-action: none;
+}
+.bike-pill-btn svg {
+  width: 17px;
+  height: 17px;
+  flex: none;
+  fill: currentColor;
+}
+.bike-pill-btn:hover {
+  transform: translateY(-2px);
+  border-color: rgba(190, 227, 255, 0.55);
+}
+.bike-pill-btn:active {
+  transform: scale(0.96);
+}
+.bike-pill-btn.primary {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.45) 0%, rgba(255, 255, 255, 0) 45%),
+    linear-gradient(150deg, #fbe4b0 0%, #f6d28b 45%, #e8b86a 100%);
+  border-color: rgba(255, 240, 205, 0.9);
+  color: #1a1408;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.35), 0 0 26px rgba(246, 210, 139, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.6);
+}
+.bike-pill-btn.active {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0) 40%),
+    linear-gradient(150deg, rgba(18, 34, 66, 0.92) 0%, rgba(5, 10, 24, 0.94) 100%);
+  border-color: rgba(125, 211, 252, 0.72);
+  color: var(--frost);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.42), 0 0 28px rgba(125, 211, 252, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+}
+.bike-pill-btn:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+  filter: saturate(0.7);
+  transform: none;
+}
+
+/* --------------------------------------------------------------------------
+   8. Toast, room-full, warp flash
+   -------------------------------------------------------------------------- */
+#role-toast {
+  position: fixed;
+  left: 50%;
+  bottom: calc(var(--safe-bottom) + 86px);
+  transform: translate(-50%, 12px);
+  z-index: 30;
+  max-width: min(92vw, 640px);
+  padding: 10px 20px 10px 17px;
+  border-radius: 999px;
+  border: 1px solid rgba(246, 210, 139, 0.42);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.06) 0%, rgba(255, 255, 255, 0) 40%),
+    linear-gradient(158deg, rgba(16, 30, 62, 0.88) 0%, rgba(5, 10, 24, 0.92) 100%);
+  backdrop-filter: blur(18px) saturate(1.2);
+  -webkit-backdrop-filter: blur(18px) saturate(1.2);
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.5), 0 0 26px rgba(246, 210, 139, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  color: #fbf7ee;
+  font-family: var(--sans);
+  font-size: 11.5px;
+  font-weight: 400;
+  letter-spacing: 0.02em;
+  line-height: 1.45;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.4s ease, transform 0.5s var(--ease-out);
+}
+#role-toast::before {
+  content: "";
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  margin-right: 9px;
+  border-radius: 50%;
+  background: var(--gold);
+  box-shadow: 0 0 10px rgba(246, 210, 139, 0.8);
+  vertical-align: middle;
+  transform: translateY(-1px);
+}
+#role-toast.show {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
+#room-full-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: radial-gradient(ellipse at 50% 42%, rgba(10, 20, 46, 0.6) 0%, rgba(3, 7, 18, 0.9) 70%);
+  backdrop-filter: blur(18px) saturate(1.1);
+  -webkit-backdrop-filter: blur(18px) saturate(1.1);
+}
+#room-full-screen.visible {
+  display: flex;
+}
+.full-card {
+  position: relative;
+  width: 100%;
+  max-width: 440px;
+  padding: 32px 30px 30px;
+  border-radius: 24px;
+  text-align: center;
+  color: #fbf7ee;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.07) 0%, rgba(255, 255, 255, 0) 40%),
+    linear-gradient(158deg, rgba(16, 30, 62, 0.92) 0%, rgba(5, 10, 24, 0.95) 100%);
+  border: 1px solid rgba(246, 210, 139, 0.32);
+  box-shadow: 0 40px 90px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 0 60px rgba(246, 210, 139, 0.08);
+}
+.full-card::before {
+  content: "";
+  position: absolute;
+  left: 18%;
+  right: 18%;
+  top: 0;
+  height: 1px;
+  background: linear-gradient(90deg, rgba(246, 210, 139, 0), rgba(246, 210, 139, 0.8), rgba(246, 210, 139, 0));
+}
+.full-icon {
+  width: 46px;
+  height: 46px;
+  margin: 0 auto 14px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  border: 1px solid rgba(246, 210, 139, 0.35);
+  background: radial-gradient(circle at 40% 30%, rgba(246, 210, 139, 0.22) 0%, rgba(246, 210, 139, 0.04) 70%);
+  color: var(--gold);
+  box-shadow: 0 0 26px rgba(246, 210, 139, 0.16);
+}
+.full-icon svg {
+  width: 24px;
+  height: 24px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.full-eyebrow {
+  margin: 0 0 8px;
+  font-family: var(--sans);
+  font-size: 8.5px;
+  font-weight: 500;
+  letter-spacing: 0.32em;
+  text-transform: uppercase;
+  color: rgba(246, 210, 139, 0.85);
+}
+.full-card h2 {
+  margin: 0 0 10px;
+  font-family: var(--serif);
+  font-weight: 600;
+  font-size: clamp(24px, 3vw, 30px);
+  line-height: 1.2;
+  color: #fdf8ee;
+  text-shadow: 0 4px 24px rgba(0, 0, 0, 0.5);
+}
+.full-card p#room-full-msg {
+  margin: 0;
+  font-family: var(--sans);
+  font-size: 12.5px;
+  font-weight: 300;
+  line-height: 1.65;
+  color: rgba(222, 236, 255, 0.78);
+}
+
+#warp-flash {
+  position: fixed;
+  inset: 0;
+  z-index: 45;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(circle at 50% 50%, #ffffff 0%, #dff4ff 18%, #7dd3fc 36%, #6d5bd0 62%, #241a52 82%, #070c1c 100%);
+  transition: opacity 0.42s ease;
+}
+#warp-flash.active {
+  opacity: 1;
+}
+
+/* --------------------------------------------------------------------------
+   9. Desktop control hint (bottom-centre; hidden on touch / short screens)
+   -------------------------------------------------------------------------- */
+#hint {
+  position: fixed;
+  left: 50%;
+  bottom: calc(var(--safe-bottom) + 16px);
+  z-index: 14;
+  transform: translate(-50%, 6px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 5px 12px;
+  padding: 7px 16px;
+  border-radius: 999px;
+  border: 1px solid rgba(190, 227, 255, 0.12);
+  background: rgba(5, 10, 24, 0.44);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  font-family: var(--sans);
+  font-size: 9px;
+  font-weight: 400;
+  letter-spacing: 0.07em;
+  color: rgba(230, 240, 255, 0.68);
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.6s ease 0.3s, transform 0.7s var(--ease-out) 0.3s, visibility 0.6s ease 0.3s;
+}
+body.in-game #hint {
+  opacity: 1;
+  visibility: visible;
+  transform: translate(-50%, 0);
+}
+body.world2 #hint {
+  opacity: 0;
+  visibility: hidden;
+}
+/* When the bike buttons appear at bottom-centre, tuck the hint away. */
+body:has(#bike-ui.visible) #hint {
+  opacity: 0;
+  visibility: hidden;
+}
+#hint kbd {
+  display: inline-block;
+  margin-right: 4px;
+  padding: 2px 6px;
+  border-radius: 5px;
+  border: 1px solid rgba(246, 210, 139, 0.28);
+  background: rgba(246, 210, 139, 0.08);
+  font-family: var(--sans);
+  font-size: 8px;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  color: rgba(246, 210, 139, 0.9);
+}
+#hint .hint-sep {
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: rgba(190, 227, 255, 0.32);
+}
+
+/* --------------------------------------------------------------------------
+   10. Responsive — portrait phones / tablets (<= 720px wide)
+   Minimap stays top-right; journey panel leaves room for it.
+   -------------------------------------------------------------------------- */
+@media (max-width: 720px) {
+  #select-screen {
+    padding: calc(var(--safe-top) + 20px) 12px calc(var(--safe-bottom) + 12px);
+  }
+  .select-header {
+    gap: 7px;
+    margin-top: 4px;
+  }
+  .select-eyebrow {
+    font-size: 8px;
+    letter-spacing: 0.26em;
+    gap: 7px;
+  }
+  .select-eyebrow::before,
+  .select-eyebrow::after {
+    width: 14px;
+  }
+  .select-title {
+    font-size: clamp(40px, 12.6vw, 58px);
+  }
+  .select-ornament svg {
+    width: 9px;
+    height: 9px;
+  }
+  .select-tagline {
+    max-width: 330px;
+    font-size: 15px;
+    line-height: 1.4;
+  }
+  .select-dock {
+    width: 100%;
+    padding: 10px 10px 8px;
+    border-radius: 22px;
+  }
+  .select-route {
+    gap: 4px 9px;
+    margin-bottom: 8px;
+    padding-bottom: 7px;
+  }
+  .route-stat {
+    gap: 5px;
+    font-size: 8px;
+    letter-spacing: 0.15em;
+  }
+  .route-stat svg {
+    width: 12px;
+    height: 12px;
+  }
+  .route-stat b {
+    font-size: 14px;
+  }
+  .route-sep {
+    width: 3px;
+    height: 3px;
+  }
+  .choices {
+    gap: 8px;
+  }
+  .char-btn {
+    flex: 1 1 0;
+    flex-direction: column;
+    gap: 6px;
+    padding: 10px 7px 9px;
+    border-radius: 16px;
+    text-align: center;
+  }
+  .char-avatar {
+    width: 44px;
+    height: 44px;
+  }
+  .char-avatar svg {
+    width: 24px;
+    height: 24px;
+  }
+  .char-avatar::after {
+    inset: -4px;
+  }
+  .char-meta {
+    align-items: center;
+    gap: 0;
+    width: 100%;
+  }
+  .char-role {
+    font-size: 7px;
+    letter-spacing: 0.24em;
+  }
+  .char-name {
+    font-size: 23px;
+  }
+  .char-sub {
+    font-size: 9px;
+    letter-spacing: 0.02em;
+    max-width: 100%;
+  }
+  .char-arrow {
+    display: none;
+  }
+  .select-hint {
+    margin-top: 7px;
+    font-size: 8px;
+    letter-spacing: 0.2em;
+  }
+  .select-hint::before,
+  .select-hint::after {
+    width: 14px;
+  }
+
+  /* HUD: brand top-left, minimap top-right, panel below the brand */
+  #journey-hud {
+    left: calc(var(--safe-left) + 12px);
+    top: calc(var(--safe-top) + 10px);
+    width: min(380px, calc(100vw - var(--safe-left) - var(--safe-right) - 128px));
+    gap: 8px;
+  }
+  .brand-mark {
+    width: 16px;
+    height: 16px;
+  }
+  .brand-name {
+    font-size: 8px;
+    letter-spacing: 0.24em;
+  }
+  .brand-name em {
+    font-size: 11px;
+  }
+  .journey-panel {
+    padding: 11px 12px 9px;
+    border-radius: 15px;
+  }
+  .journey-top {
+    margin-bottom: 3px;
+  }
+  .journey-eyebrow {
+    font-size: 7px;
+    letter-spacing: 0.16em;
+  }
+  #journey-stage {
+    font-size: 22px;
+  }
+  #journey-stage-sub {
+    font-size: 9.5px;
+    margin-top: 2px;
+  }
+  .journey-progress {
+    margin-top: 8px;
+    gap: 8px;
+  }
+  #journey-percent {
+    width: 38px;
+    font-size: 15px;
+  }
+  .journey-foot {
+    margin-top: 5px;
+  }
+  #journey-step {
+    font-size: 7px;
+    letter-spacing: 0.17em;
+  }
+  .journey-timer {
+    font-size: 7px;
+    gap: 4px;
+  }
+  #journey-timer {
+    font-size: 13px;
+  }
+  #journey-btn {
+    padding: 7px 12px 7px 10px;
+    font-size: 9.5px;
+    gap: 6px;
+  }
+  #journey-btn svg {
+    width: 14px;
+    height: 14px;
+  }
+  #journey-btn .jb-arrow {
+    width: 10px;
+    height: 10px;
+  }
+
+  #minimap {
+    width: 92px;
+    top: calc(var(--safe-top) + 10px);
+    right: calc(var(--safe-right) + 12px);
+  }
+  .minimap-map::before {
+    inset: -4px;
+  }
+  .minimap-label {
+    font-size: 6px;
+    padding: 2px 8px;
+    bottom: -8px;
+    letter-spacing: 0.2em;
+  }
+  .mm-north {
+    font-size: 5.5px;
+  }
+  #minimap-dot {
+    width: 8px;
+    height: 8px;
+  }
+  #minimap-portal {
+    width: 17px;
+    height: 17px;
+  }
+  #minimap-portal svg {
+    width: 11px;
+    height: 11px;
+  }
+
+  #stage-banner {
+    top: 31%;
+    width: calc(100vw - 32px);
+  }
+  #stage-banner::before {
+    height: 190px;
+  }
+  #stage-banner-title {
+    font-size: clamp(30px, 9vw, 40px);
+  }
+  #stage-banner-sub {
+    font-size: 14px;
+    max-width: 300px;
+  }
+  .stage-banner-eyebrow {
+    font-size: 8px;
+    letter-spacing: 0.26em;
+    gap: 9px;
+  }
+  #stage-banner.show .stage-banner-eyebrow::before,
+  #stage-banner.show .stage-banner-eyebrow::after {
+    width: 22px;
+  }
+
+  #hud-controls {
+    left: calc(var(--safe-left) + 14px);
+    bottom: calc(var(--safe-bottom) + 22px);
+    gap: 18px;
+  }
+  #hud-right {
+    right: calc(var(--safe-right) + 14px);
+    bottom: calc(var(--safe-bottom) + 22px);
+    gap: 12px;
+  }
+  #joy-base {
+    width: 92px;
+    height: 92px;
+  }
+  #joy-knob {
+    width: 36px;
+    height: 36px;
+    margin-left: -18px;
+    margin-top: -18px;
+  }
+  #auto-run-btn {
+    width: 44px;
+    height: 44px;
+  }
+  #sit-btn {
+    width: 44px;
+    height: 44px;
+  }
+  #jump-btn {
+    width: 64px;
+    height: 64px;
+  }
+  #jump-btn svg {
+    width: 29px;
+    height: 29px;
+  }
+
+  #bike-ui {
+    bottom: calc(var(--safe-bottom) + 14px);
+    gap: 8px;
+  }
+  .bike-pill-btn {
+    padding: 9px 13px;
+    font-size: 11px;
+    gap: 6px;
+  }
+  .bike-pill-btn svg {
+    width: 15px;
+    height: 15px;
+  }
+
+  #role-toast {
+    bottom: calc(var(--safe-bottom) + 232px);
+    font-size: 11px;
+    padding: 9px 16px 9px 14px;
+  }
+  .full-card {
+    padding: 28px 22px 26px;
+  }
+  #world-chip {
+    left: calc(var(--safe-left) + 12px);
+    top: calc(var(--safe-top) + 10px);
+    font-size: 8px;
+    letter-spacing: 0.18em;
+    padding: 8px 13px 8px 10px;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   11. Responsive — short landscape (phones held sideways, <= 520px tall)
+   -------------------------------------------------------------------------- */
+@media (max-height: 520px) {
+  #select-screen {
+    padding: calc(var(--safe-top) + 8px) 16px calc(var(--safe-bottom) + 8px);
+  }
+  .select-header {
+    flex-direction: column;
+    gap: 3px;
+    margin-top: 0;
+  }
+  .select-eyebrow {
+    font-size: 7.5px;
+    letter-spacing: 0.24em;
+    gap: 8px;
+  }
+  .select-eyebrow::before,
+  .select-eyebrow::after {
+    width: 18px;
+  }
+  .select-title {
+    font-size: clamp(32px, 9.2vh, 42px);
+  }
+  .select-ornament,
+  .select-tagline {
+    display: none;
+  }
+  .select-dock {
+    width: min(680px, 100%);
+    padding: 7px 11px 7px;
+    border-radius: 16px;
+  }
+  .select-route {
+    gap: 3px 12px;
+    margin-bottom: 7px;
+    padding-bottom: 5px;
+  }
+  .route-stat {
+    gap: 5px;
+    font-size: 7.5px;
+    letter-spacing: 0.14em;
+  }
+  .route-stat svg {
+    width: 11px;
+    height: 11px;
+  }
+  .route-stat b {
+    font-size: 12px;
+  }
+  .choices {
+    gap: 8px;
+  }
+  .char-btn {
+    flex: 0 1 250px;
+    flex-direction: row;
+    gap: 9px;
+    padding: 6px 11px 6px 8px;
+    border-radius: 13px;
+    text-align: left;
+  }
+  .char-avatar {
+    width: 36px;
+    height: 36px;
+  }
+  .char-avatar svg {
+    width: 20px;
+    height: 20px;
+  }
+  .char-avatar::after {
+    inset: -3px;
+  }
+  .char-meta {
+    align-items: flex-start;
+    gap: 0;
+    width: auto;
+  }
+  .char-role {
+    font-size: 6.5px;
+    letter-spacing: 0.2em;
+  }
+  .char-name {
+    font-size: 18px;
+  }
+  .char-sub {
+    display: none;
+  }
+  .char-arrow {
+    display: grid;
+    width: 24px;
+    height: 24px;
+  }
+  .char-arrow svg {
+    width: 11px;
+    height: 11px;
+  }
+  .select-hint {
+    display: none;
+  }
+
+  /* Compact journey HUD */
+  #journey-hud {
+    left: calc(var(--safe-left) + 12px);
+    top: calc(var(--safe-top) + 10px);
+    width: 230px;
+    gap: 6px;
+  }
+  .brand-mark {
+    width: 15px;
+    height: 15px;
+  }
+  .brand-name {
+    font-size: 7.5px;
+    letter-spacing: 0.2em;
+  }
+  .brand-name em {
+    font-size: 10px;
+  }
+  .journey-panel {
+    padding: 8px 11px 7px;
+    border-radius: 13px;
+  }
+  .journey-top {
+    margin-bottom: 2px;
+  }
+  .journey-eyebrow {
+    font-size: 7px;
+    letter-spacing: 0.13em;
+  }
+  #journey-stage {
+    font-size: 19px;
+    line-height: 1.1;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  #journey-stage-sub {
+    display: block;
+    margin-top: 1px;
+    font-size: 9px;
+    line-height: 1.4;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    min-height: 0;
+  }
+  .journey-progress {
+    margin-top: 7px;
+    gap: 8px;
+  }
+  .journey-track {
+    height: 16px;
+  }
+  #journey-percent {
+    width: 34px;
+    font-size: 14px;
+  }
+  .journey-foot {
+    margin-top: 4px;
+  }
+  #journey-step {
+    font-size: 7px;
+    letter-spacing: 0.15em;
+  }
+  .journey-timer {
+    font-size: 7px;
+    gap: 3px;
+  }
+  #journey-timer {
+    font-size: 12px;
+  }
+  #journey-btn {
+    padding: 6px 11px 6px 9px;
+    font-size: 9px;
+    gap: 6px;
+  }
+  #journey-btn svg {
+    width: 13px;
+    height: 13px;
+  }
+  #journey-btn .jb-arrow {
+    width: 9px;
+    height: 9px;
+  }
+
+  #minimap {
+    width: 88px;
+    top: calc(var(--safe-top) + 10px);
+    right: calc(var(--safe-right) + 12px);
+  }
+  .minimap-label {
+    font-size: 5.5px;
+    padding: 2px 7px;
+    bottom: -7px;
+  }
+  .mm-north {
+    font-size: 5px;
+  }
+  #minimap-dot {
+    width: 7px;
+    height: 7px;
+  }
+  #minimap-portal {
+    width: 15px;
+    height: 15px;
+  }
+  #minimap-portal svg {
+    width: 10px;
+    height: 10px;
+  }
+
+  #stage-banner {
+    top: calc(var(--safe-top) + 8px);
+    width: min(330px, calc(100vw - 500px));
+  }
+  #stage-banner::before {
+    height: 150px;
+  }
+  .stage-banner-inner {
+    gap: 3px;
+  }
+  .stage-banner-eyebrow {
+    font-size: 7px;
+    letter-spacing: 0.24em;
+    gap: 8px;
+  }
+  #stage-banner.show .stage-banner-eyebrow::before,
+  #stage-banner.show .stage-banner-eyebrow::after {
+    width: 20px;
+  }
+  #stage-banner-title {
+    font-size: clamp(26px, 7.4vh, 34px);
+  }
+  #stage-banner-sub {
+    font-size: 12px;
+    max-width: 300px;
+  }
+
+  #hud-controls {
+    left: calc(var(--safe-left) + 12px);
+    bottom: calc(var(--safe-bottom) + 14px);
+    gap: 14px;
+  }
+  #hud-right {
+    right: calc(var(--safe-right) + 12px);
+    bottom: calc(var(--safe-bottom) + 14px);
+    gap: 10px;
+  }
+  #joy-base {
+    width: 82px;
+    height: 82px;
+  }
+  #joy-knob {
+    width: 32px;
+    height: 32px;
+    margin-left: -16px;
+    margin-top: -16px;
+  }
+  /* Round 11 (mobile UX): vùng chạm tối thiểu 44px cả ở landscape thấp (trước đây 38px) */
+  #auto-run-btn {
+    width: 44px;
+    height: 44px;
+  }
+  #auto-run-btn svg {
+    width: 21px;
+    height: 21px;
+  }
+  #sit-btn {
+    width: 44px;
+    height: 44px;
+  }
+  #sit-btn svg {
+    width: 21px;
+    height: 21px;
+  }
+  #jump-btn {
+    width: 54px;
+    height: 54px;
+  }
+  #jump-btn svg {
+    width: 24px;
+    height: 24px;
+  }
+  .hud-circle-btn::after,
+  #joy-base::after {
+    display: none;
+  }
+  #bike-ui {
+    bottom: calc(var(--safe-bottom) + 10px);
+    gap: 8px;
+  }
+  .bike-pill-btn {
+    padding: 8px 14px;
+    font-size: 10.5px;
+    gap: 6px;
+  }
+  .bike-pill-btn svg {
+    width: 14px;
+    height: 14px;
+  }
+  #role-toast {
+    bottom: calc(var(--safe-bottom) + 82px);
+    font-size: 10.5px;
+    padding: 8px 15px 8px 13px;
+  }
+  #hint {
+    display: none;
+  }
+  .full-card {
+    padding: 24px 22px 22px;
+  }
+  #world-chip {
+    left: calc(var(--safe-left) + 12px);
+    top: calc(var(--safe-top) + 10px);
+    font-size: 7.5px;
+    letter-spacing: 0.16em;
+    padding: 7px 12px 7px 9px;
+  }
+}
+
+/* Very narrow short landscape: move the banner below the top HUD row */
+@media (max-height: 520px) and (max-width: 760px) {
+  #stage-banner {
+    top: 40%;
+    width: min(300px, calc(100vw - 32px));
+  }
+}
+
+/* Hints / grain only where they make sense */
+@media (hover: none), (pointer: coarse) {
+  #hint {
+    display: none;
+  }
+}
+@media (max-width: 420px) {
+  #ui-fx .fx-grain {
+    opacity: 0.035;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   12. Reduced motion — keep fades, drop pulses / long slides
+   -------------------------------------------------------------------------- */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+  #minimap-dot::after,
+  #minimap-portal::before {
+    animation: none;
+  }
+  #stage-banner,
+  #stage-banner-title,
+  #stage-banner-sub,
+  #journey-hud,
+  #minimap {
+    transform: none;
+  }
+  #stage-banner.show {
+    transform: translate(-50%, 0);
+  }
+}
+
+
+/* ===== ui-minimal.css (final) ===== */
+/* ============================================================================
+   ui-minimal.css — "Minimal in-game UI" override (task-9, user feedback)
+   ----------------------------------------------------------------------------
+   In-game the user should see ONLY the character + the map. The map appears
+   ONLY while seated on the motorbike (body.bike-map) in world 1. All
+   notifications / journey HUD / desktop touch controls are removed.
+
+   HOW TO APPLY: append this file at the END of the <style> block, AFTER all
+   ui.css rules (or add it as a <link rel="stylesheet"> after the inline style).
+   No markup changes are required. It only overrides ui.css.
+
+   STATE CLASSES USED:
+     body.in-game    — already added in enterGameAs() (ui.css contract)
+     body.bike-map   — NEW: true while the local player is seated on the bike
+                       in world 1. Toggle every frame or in updateBikeUI():
+                         document.body.classList.toggle("bike-map", !!mySeat && activeWorld === 1);
+     body.world2     — already toggled in triggerDimensionWarp()
+     body.cinematic  — letterbox bars are disabled here (unused in minimal mode)
+
+   RESULTING VISIBILITY:
+     select screen ............ unchanged (still the full editorial select)
+     in-game, on foot .......... character + subtle vignette only (desktop);
+                                 + joystick/auto-run/sit/jump on touch devices
+     in-game, seated on bike ... minimap (top-right) + #bike-ui pills; the
+                                 touch controls are replaced by the bike pills
+     in-game, world 2 .......... no map (world 2 hides it), no HUD
+     room-full / warp flash .... unchanged (still shown when triggered)
+   ========================================================================== */
+
+/* --------------------------------------------------------------------------
+   1. Remove every in-game HUD / notification completely.
+   The elements stay in the DOM (existing JS / helper keeps updating them
+   harmlessly); they are simply never painted.
+   -------------------------------------------------------------------------- */
+#journey-hud,
+#journey-btn,
+#hint,
+#stage-banner,
+#role-toast,
+#world-chip,
+#cine-bars {
+  display: none !important;
+}
+
+/* --------------------------------------------------------------------------
+   2. Minimap: hidden by default, visible ONLY when in game + seated on bike
+   + world 1. (Overrides ui.css `body.in-game #minimap { opacity:1; ... }`.)
+   -------------------------------------------------------------------------- */
+body.in-game #minimap {
+  opacity: 0;
+  /* Keep visibility visible while in-game and hide with opacity only: Chrome can
+     leave the SVG route path / contours / ticks inheriting the old `hidden`
+     visibility after a later reveal (bike-map), so the path would not paint.
+     pointer-events is none, so a transparent map is harmless. */
+  visibility: visible;
+  transform: translateY(-8px) scale(0.97);
+  pointer-events: none;
+  transition: opacity 0.45s ease, transform 0.6s var(--ease-out);
+}
+body.in-game.bike-map:not(.world2) #minimap {
+  opacity: 1;
+  visibility: visible;
+  transform: none;
+  transition: opacity 0.45s ease, transform 0.6s var(--ease-out);
+}
+/* Belt-and-braces: world 2 always hides the map, even if bike-map lingers. */
+body.in-game.world2 #minimap,
+body.world2 #minimap {
+  opacity: 0;
+  visibility: visible;
+  transform: translateY(-8px) scale(0.97);
+  transition: opacity 0.3s ease;
+  transition-delay: 0s;
+}
+/* The map's own reveal is the opacity/transform transition on #minimap above.
+   Never transition the SVG internals: the prefers-reduced-motion `*` rule sets a
+   tiny transition-duration on everything, and an inherited `visibility` transition
+   on the SVG path can lag behind the parent reveal under heavy frames (the route
+   then briefly/erroneously computes hidden). Instant visibility, no transition. */
+.minimap-map,
+.minimap-svg,
+.minimap-svg * {
+  transition: none !important;
+}
+
+/* --------------------------------------------------------------------------
+   3. Round 3 (user request): joystick + nút Tự chạy / Ngồi / Nhảy hiện trên
+   CẢ desktop (bỏ luật ẩn theo pointer: fine). Khi ngồi xe, updateBikeUI()
+   vẫn ẩn 2 cụm này và hiện #bike-ui; các HUD/thông báo khác vẫn ẩn.
+   -------------------------------------------------------------------------- */
+
+/* --------------------------------------------------------------------------
+   4. Keep the cinematic vignette, but soften the top/bottom ink shades and
+   grain (there is no HUD text to back anymore) so the scene stays the hero.
+   -------------------------------------------------------------------------- */
+body.in-game #ui-fx .fx-shade-top {
+  background: linear-gradient(180deg, rgba(3, 7, 18, 0.4) 0%, rgba(3, 7, 18, 0.15) 46%, rgba(3, 7, 18, 0) 100%);
+}
+body.in-game #ui-fx .fx-shade-bottom {
+  background: linear-gradient(0deg, rgba(3, 7, 18, 0.36) 0%, rgba(3, 7, 18, 0.12) 46%, rgba(3, 7, 18, 0) 100%);
+}
+body.in-game #ui-fx .fx-vignette {
+  background: radial-gradient(ellipse at 50% 46%, rgba(2, 5, 14, 0) 46%, rgba(2, 5, 14, 0.16) 78%, rgba(2, 5, 14, 0.4) 100%);
+}
+body.in-game #ui-fx .fx-grain {
+  opacity: 0.03;
+}
+
+/* --------------------------------------------------------------------------
+   Unchanged on purpose:
+     #select-screen (+ .hidden, #pickNam, #pickNu, .char-btn.taken/disabled)
+     #bike-ui (+ .visible, #btn-bike-drive, #btn-bike-pass, #btn-autodrive,
+               #autodrive-label, #btn-dismount)
+     #room-full-screen (+ .visible, #room-full-msg)
+     #warp-flash (+ .active)
+     #ui-fx (vignette + shades + grain), #cine-bars hidden
+     #hud-controls / #hud-right on coarse pointers (mobile)
+   -------------------------------------------------------------------------- */
+
+  
+  /* ===== Round 4: minimap CHỈ hiện khi đang ngồi xe ở world 1; ẩn ngay khi xuống xe / sang world2 ===== */
+  body.in-game:not(.bike-map) #minimap,
+  body.in-game.world2 #minimap,
+  body.world2 #minimap {
+    opacity: 0 !important;
+    visibility: hidden !important;
+    pointer-events: none !important;
+    transition: none !important;
+  }
+  body.in-game.bike-map:not(.world2) #minimap {
+    opacity: 1 !important;
+    visibility: visible !important;
+    transition: opacity 0.3s ease, transform 0.35s ease, visibility 0.3s ease !important;
+  }
+
+/* ===== minimap v2 (ui-designer) ===== */
+/* ============================================================================
+   ui-minimap.css — MINIMAP v2: "ĐƯỜNG ĐÈO TUYẾT" (snowy mountain-pass medallion)
+   ----------------------------------------------------------------------------
+   Append AFTER everything else in the <style> block (after ui.css, the minimal
+   override and the existing map show/hide rules). It only RESTYLES #minimap and
+   its children; it does NOT change the hide/show semantics:
+       body.in-game.bike-map:not(.world2) #minimap  -> visible
+       otherwise (on foot, world 2, select)        -> hidden
+   Keep those existing rules (and the `.minimap-map, .minimap-svg, .minimap-svg *`
+   transition:none rule) — they stay in force.
+
+   Contract kept:
+     #minimap, .minimap-map, svg.minimap-svg (viewBox 0 0 100 100),
+     #minimap-path (helper sets `d`), #minimap-dot (helper sets left/top %),
+     #minimap-portal (helper sets left/top % at the path end).
+   New, optional helper hooks (see journey-ui.js):
+     #minimap-start    -> helper sets left/top % at the path start
+     #minimap-progress -> helper sets stroke-dashoffset (100 → 0)
+     --mm-rot on #minimap-dot -> travel angle for the arrow + trail
+   Without the helper patch everything still renders (arrow points up, progress
+   ring empty, start marker at its markup position).
+
+   Sizes: desktop clamp(178px, 13.2vw, 200px) ≈ 190px @1440; mobile 136px (portrait),
+   130px (short landscape).
+   ========================================================================== */
+
+#minimap {
+  width: clamp(178px, 13.2vw, 200px);
+  top: calc(var(--safe-top) + clamp(12px, 2vh, 22px));
+  right: calc(var(--safe-right) + clamp(14px, 1.9vw, 28px));
+  transform-origin: top right;
+}
+/* Robustness (also present in the target already): the map's reveal lives on
+   #minimap; the SVG internals must never transition inherited visibility, and
+   they are explicitly visible while the map is shown (world 2 excluded). */
+.minimap-map,
+.minimap-svg,
+.minimap-svg * {
+  transition: none !important;
+}
+body.in-game:not(.world2) .minimap-svg {
+  visibility: visible;
+}
+
+/* ---- frame: dark frosted bevel + brushed-gold outer rim + soft glow ---- */
+.minimap-map {
+  border-radius: 50%;
+  background: radial-gradient(circle at 46% 28%, #1d3a64 0%, #0c1a35 52%, #04091a 100%);
+  box-shadow:
+    0 26px 54px rgba(0, 0, 0, 0.62),
+    0 0 26px rgba(246, 210, 139, 0.14),
+    0 0 60px rgba(125, 211, 252, 0.07);
+}
+.minimap-map::before {
+  content: "";
+  position: absolute;
+  inset: -7px;
+  border-radius: 50%;
+  border: 5px solid rgba(15, 29, 56, 0.86);
+  background: none;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.26),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.07),
+    inset 0 -2px 4px rgba(0, 0, 0, 0.45),
+    0 0 0 1px rgba(4, 9, 20, 0.8),
+    0 0 0 2px rgba(255, 255, 255, 0.05);
+  pointer-events: none;
+  z-index: 2;
+}
+.minimap-map::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1.5px rgba(244, 236, 220, 0.24), inset 0 0 22px rgba(2, 5, 14, 0.66);
+  pointer-events: none;
+  z-index: 5;
+}
+.minimap-svg {
+  z-index: 1;
+  border-radius: 50%;
+  overflow: hidden;
+}
+/* inner glass sheen (above the SVG, below the markers) */
+.mm-glass {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  border-radius: 50%;
+  pointer-events: none;
+  background:
+    linear-gradient(158deg, rgba(255, 255, 255, 0.15) 0%, rgba(255, 255, 255, 0.03) 19%, rgba(255, 255, 255, 0) 40%),
+    radial-gradient(ellipse at 27% 11%, rgba(196, 230, 255, 0.17) 0%, rgba(196, 230, 255, 0) 46%);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.15), inset 0 0 30px rgba(2, 5, 14, 0.7), inset 0 8px 18px rgba(255, 255, 255, 0.05);
+}
+/* brushed-gold outer rim (masked conic ring) */
+.mm-rim {
+  position: absolute;
+  inset: -9px;
+  z-index: 9;
+  border-radius: 50%;
+  pointer-events: none;
+  background: conic-gradient(
+    from 205deg,
+    #d9ae66 0deg,
+    #fff4da 40deg,
+    #c9974e 86deg,
+    #f6d28b 130deg,
+    #9c7840 172deg,
+    #ffe9bd 214deg,
+    #e3b873 262deg,
+    #fff3d6 306deg,
+    #d9ae66 360deg
+  );
+  -webkit-mask: radial-gradient(closest-side, transparent 0 calc(100% - 2.6px), #000 calc(100% - 2.2px) calc(100% - 0.5px), transparent 100%);
+  mask: radial-gradient(closest-side, transparent 0 calc(100% - 2.6px), #000 calc(100% - 2.2px) calc(100% - 0.5px), transparent 100%);
+  filter: drop-shadow(0 0 5px rgba(246, 210, 139, 0.35));
+}
+
+/* ---- title plaque under the medallion ---- */
+.minimap-label {
+  position: absolute;
+  left: 50%;
+  top: calc(100% + 12px);
+  bottom: auto;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  padding: 6px 15px 5px;
+  border-radius: 12px;
+  border: 1px solid rgba(246, 210, 139, 0.34);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.07) 0%, rgba(255, 255, 255, 0) 44%),
+    linear-gradient(180deg, rgba(16, 32, 60, 0.94) 0%, rgba(5, 10, 22, 0.97) 100%);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 0 22px rgba(246, 210, 139, 0.08);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  white-space: nowrap;
+  z-index: 10;
+  font-size: 0;
+  letter-spacing: 0;
+  text-transform: none;
+  color: inherit;
+}
+.minimap-label::before {
+  content: "";
+  position: absolute;
+  left: 16%;
+  right: 16%;
+  top: 0;
+  height: 1px;
+  background: linear-gradient(90deg, rgba(246, 210, 139, 0), rgba(246, 210, 139, 0.8), rgba(246, 210, 139, 0));
+  pointer-events: none;
+}
+.mm-title-main {
+  font-family: var(--serif);
+  font-weight: 600;
+  font-size: 10px;
+  line-height: 1.2;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #fdf7ea;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.6);
+}
+.mm-title-sub {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-family: var(--sans);
+  font-size: 5.6px;
+  font-weight: 500;
+  line-height: 1.5;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: rgba(246, 210, 139, 0.86);
+}
+.mm-title-sub b {
+  font-weight: 400;
+  color: rgba(190, 227, 255, 0.42);
+  margin: 0 1px;
+}
+.mm-north-arrow {
+  display: inline-block;
+  width: 0;
+  height: 0;
+  border-left: 2px solid transparent;
+  border-right: 2px solid transparent;
+  border-bottom: 4px solid rgba(246, 210, 139, 0.92);
+  margin-right: 1px;
+  transform: translateY(-0.5px);
+  filter: drop-shadow(0 0 2px rgba(246, 210, 139, 0.6));
+}
+
+/* ---- terrain layers inside the SVG ---- */
+.mm-forest {
+  color: #8fb9ab;
+  filter: drop-shadow(0 0 1.2px rgba(2, 6, 14, 0.65));
+}
+.mm-star {
+  animation: mmTwinkle 3.6s ease-in-out infinite alternate;
+}
+@keyframes mmTwinkle {
+  from {
+    opacity: 0.22;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* ---- glowing switchback route (d injected by helper on #minimap-path) ---- */
+#minimap-path {
+  fill: none;
+  stroke: url(#mm-route-grad);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  filter: drop-shadow(0 0 1.3px rgba(255, 231, 176, 0.95)) drop-shadow(0 0 4.2px rgba(246, 210, 139, 0.5));
+}
+.mm-route-dash {
+  fill: none;
+  stroke: rgba(255, 251, 238, 0.9);
+  stroke-width: 0.55;
+  stroke-linecap: round;
+  stroke-dasharray: 0.35 2.9;
+  opacity: 0.85;
+  pointer-events: none;
+}
+
+/* ---- start flag ---- */
+#minimap-start {
+  position: absolute;
+  left: 50%;
+  top: 88%;
+  width: 18px;
+  height: 18px;
+  transform: translate(-50%, -50%);
+  z-index: 6;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: #e8f6ff;
+  background: radial-gradient(circle at 35% 30%, #2a4771 0%, #0a1934 62%, #050b1a 100%);
+  border: 1px solid rgba(190, 227, 255, 0.62);
+  box-shadow: 0 0 0 1.5px rgba(4, 10, 24, 0.82), 0 0 10px rgba(125, 211, 252, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+  pointer-events: none;
+}
+#minimap-start svg {
+  width: 10px;
+  height: 10px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* ---- destination portal: glowing star inside a rotating dashed ring ---- */
+#minimap-portal {
+  position: absolute;
+  left: 50%;
+  top: 15%;
+  width: 22px;
+  height: 22px;
+  transform: translate(-50%, -50%);
+  z-index: 7;
+  display: grid;
+  place-items: center;
+  color: #fff3d6;
+  pointer-events: none;
+  filter: drop-shadow(0 0 6px rgba(246, 210, 139, 0.9)) drop-shadow(0 0 13px rgba(255, 190, 120, 0.35));
+}
+#minimap-portal::before {
+  content: "";
+  position: absolute;
+  inset: -3px;
+  border-radius: 50%;
+  border: 1px dashed rgba(246, 210, 139, 0.7);
+  animation: mmSpin 10s linear infinite;
+}
+#minimap-portal::after {
+  content: "";
+  position: absolute;
+  inset: -2px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 240, 200, 0.5) 0%, rgba(255, 220, 150, 0.18) 45%, rgba(255, 220, 150, 0) 70%);
+  z-index: 0;
+}
+#minimap-portal svg {
+  position: relative;
+  z-index: 1;
+  width: 14px;
+  height: 14px;
+  fill: rgba(255, 238, 200, 0.38);
+  stroke: currentColor;
+  stroke-width: 1.25;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+@keyframes mmSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* ---- rider marker: gold beacon + crimson gem + pulse + direction arrow + trail ---- */
+#minimap-dot {
+  position: absolute;
+  left: 50%;
+  top: 88%;
+  width: 15px;
+  height: 15px;
+  transform: translate(-50%, -50%);
+  z-index: 8;
+  border-radius: 50%;
+  background: radial-gradient(circle at 36% 30%, #fffdf6 0%, #ffe8b4 24%, #f6d28b 48%, #c9974e 76%, #6d4a20 100%);
+  box-shadow:
+    0 0 0 1.5px rgba(4, 10, 24, 0.92),
+    0 0 0 3px rgba(246, 210, 139, 0.3),
+    0 0 12px rgba(246, 210, 139, 0.85),
+    0 0 26px rgba(246, 210, 139, 0.4);
+  pointer-events: none;
+  transition: left 0.14s linear, top 0.14s linear;
+}
+#minimap-dot::before {
+  content: "";
+  position: absolute;
+  inset: -5px;
+  border-radius: 50%;
+  border: 1px solid rgba(246, 210, 139, 0.65);
+  animation: mmPulse 2.4s ease-out infinite;
+}
+#minimap-dot::after {
+  content: "";
+  position: absolute;
+  inset: 3.7px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 38% 32%, #ffe3dc 0%, #f07a66 34%, #c8352f 68%, #7a1a1a 100%);
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.5), 0 0 6px rgba(200, 53, 47, 0.6);
+}
+@keyframes mmPulse {
+  0% {
+    transform: scale(0.55);
+    opacity: 0.95;
+  }
+  70% {
+    transform: scale(1.9);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1.9);
+    opacity: 0;
+  }
+}
+.mm-rider-trail {
+  position: absolute;
+  right: 50%;
+  top: 50%;
+  width: 42px;
+  height: 12px;
+  margin-top: -6px;
+  transform-origin: right center;
+  transform: rotate(var(--mm-rot, -90deg));
+  background: linear-gradient(270deg, rgba(255, 230, 170, 0.95) 0%, rgba(246, 210, 139, 0.6) 32%, rgba(246, 210, 139, 0.18) 66%, rgba(246, 210, 139, 0) 100%);
+  border-radius: 50%;
+  filter: blur(1.3px);
+  opacity: 0.92;
+  pointer-events: none;
+  z-index: -1;
+}
+.mm-rider-arrow {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 0;
+  height: 0;
+  margin: -2.5px 0 0 -2.5px;
+  border-left: 2.5px solid transparent;
+  border-right: 2.5px solid transparent;
+  border-bottom: 6px solid #fff7e6;
+  transform-origin: 50% 50%;
+  transform: rotate(calc(var(--mm-rot, -90deg) + 90deg)) translateY(-10px);
+  filter: drop-shadow(0 0 3px rgba(246, 210, 139, 0.95));
+  pointer-events: none;
+  z-index: 2;
+}
+
+/* ---- mobile / short-landscape sizes ---- */
+@media (max-width: 720px) {
+  #minimap {
+    width: 136px;
+    top: calc(var(--safe-top) + 10px);
+    right: calc(var(--safe-right) + 12px);
+  }
+  .minimap-map::before {
+    inset: -6px;
+    border-width: 4px;
+  }
+  .mm-rim {
+    inset: -8px;
+  }
+  .minimap-label {
+    top: calc(100% + 10px);
+    padding: 5px 11px 4px;
+    border-radius: 10px;
+  }
+  .mm-title-main {
+    font-size: 8.2px;
+    letter-spacing: 0.08em;
+  }
+  .mm-title-sub {
+    font-size: 4.9px;
+    letter-spacing: 0.16em;
+    gap: 3px;
+  }
+  #minimap-dot {
+    width: 13px;
+    height: 13px;
+  }
+  #minimap-dot::after {
+    inset: 3.2px;
+  }
+  #minimap-start {
+    width: 15px;
+    height: 15px;
+  }
+  #minimap-start svg {
+    width: 8.5px;
+    height: 8.5px;
+  }
+  #minimap-portal {
+    width: 19px;
+    height: 19px;
+  }
+  #minimap-portal svg {
+    width: 12px;
+    height: 12px;
+  }
+  .mm-rider-trail {
+    width: 32px;
+    height: 9px;
+    margin-top: -4.5px;
+  }
+  .mm-rider-arrow {
+    margin: -2px 0 0 -2px;
+    border-left-width: 2px;
+    border-right-width: 2px;
+    border-bottom-width: 5px;
+    transform: rotate(calc(var(--mm-rot, -90deg) + 90deg)) translateY(-8.5px);
+  }
+  .mm-north-arrow {
+    border-left-width: 1.6px;
+    border-right-width: 1.6px;
+    border-bottom-width: 3.2px;
+  }
+}
+@media (max-height: 520px) {
+  #minimap {
+    width: 130px;
+    top: calc(var(--safe-top) + 10px);
+    right: calc(var(--safe-right) + 12px);
+  }
+  .minimap-map::before {
+    inset: -6px;
+    border-width: 4px;
+  }
+  .mm-rim {
+    inset: -8px;
+  }
+  .minimap-label {
+    top: calc(100% + 9px);
+    padding: 4px 10px 3px;
+    border-radius: 9px;
+  }
+  .mm-title-main {
+    font-size: 8px;
+    letter-spacing: 0.07em;
+  }
+  .mm-title-sub {
+    font-size: 4.7px;
+    letter-spacing: 0.15em;
+    gap: 3px;
+  }
+  #minimap-dot {
+    width: 12px;
+    height: 12px;
+  }
+  #minimap-dot::after {
+    inset: 3px;
+  }
+  #minimap-start {
+    width: 14px;
+    height: 14px;
+  }
+  #minimap-start svg {
+    width: 8px;
+    height: 8px;
+  }
+  #minimap-portal {
+    width: 18px;
+    height: 18px;
+  }
+  #minimap-portal svg {
+    width: 11px;
+    height: 11px;
+  }
+  .mm-rider-trail {
+    width: 30px;
+    height: 8px;
+    margin-top: -4px;
+  }
+  .mm-rider-arrow {
+    margin: -2px 0 0 -2px;
+    border-left-width: 2px;
+    border-right-width: 2px;
+    border-bottom-width: 5px;
+    transform: rotate(calc(var(--mm-rot, -90deg) + 90deg)) translateY(-8px);
+  }
+}
+
+
+  /* ===== Round 5: minimap v2 trên máy yếu — SVG tĩnh (tắt animation liên tục + backdrop blur) =====
+     Trước đây mmTwinkle/mmSpin/mmPulse + backdrop-filter làm repaint toàn bộ SVG filter mỗi frame → tốn ~5–15 fps khi chạy. */
+  body.perf-low #minimap *,
+  body.perf-low #minimap *::before,
+  body.perf-low #minimap *::after { animation: none !important; }
+  body.perf-low #minimap * { transition: none !important; }
+  /* Round 6: chấm xe + vòng tiến độ vẽ bằng canvas overlay (#mm-live-canvas) → ẩn bản DOM để khỏi repaint SVG */
+  #minimap-dot, #minimap-progress { display: none !important; }
+  body.perf-low #minimap .minimap-label { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }

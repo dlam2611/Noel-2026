@@ -1,0 +1,553 @@
+<!doctype html>
+<html lang="vi" class="booting">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <title>Noel Tuyết 3D</title>
+  <style id="noel-boot-css">
+    :root { color-scheme: dark; }
+    html, body { margin: 0; background: #050912; min-height: 100%; }
+    html.booting, html.booting body { overflow: hidden !important; }
+    html.booting body > *:not(#boot-loader) { visibility: hidden !important; }
+    #boot-loader { position: fixed; inset: 0; z-index: 100000; display: flex; align-items: center; justify-content: center; padding: 24px; overflow: hidden; text-align: center; color: #f6ecd8; font-family: 'Be Vietnam Pro', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+      background: radial-gradient(1100px 700px at 50% 8%, #24335f 0%, rgba(11,18,38,0) 62%), radial-gradient(900px 560px at 50% 104%, #3d1733 0%, rgba(9,13,28,0) 70%), linear-gradient(180deg, #070c1b 0%, #060913 55%, #04060e 100%); }
+    #boot-loader[hidden] { display: none !important; }
+    body.galaxy-on > #boot-loader:not([hidden]) { display: flex !important; }
+    body.galaxy-on > #room-shell:not([hidden]) { display: flex !important; }
+    #boot-loader::before { content: ""; position: absolute; inset: -12%; pointer-events: none; opacity: .8; animation: blDrift 16s linear infinite;
+      background-image: radial-gradient(1.6px 1.6px at 12% 18%, #ffffffcc 50%, transparent 51%), radial-gradient(1.3px 1.3px at 38% 9%, #ffffffaa 50%, transparent 51%), radial-gradient(1.8px 1.8px at 62% 22%, #ffe8c2cc 50%, transparent 51%), radial-gradient(1.2px 1.2px at 82% 12%, #ffffff99 50%, transparent 51%), radial-gradient(1.5px 1.5px at 24% 42%, #ffd7eaaa 50%, transparent 51%), radial-gradient(1.4px 1.4px at 70% 46%, #ffffffaa 50%, transparent 51%), radial-gradient(1.7px 1.7px at 90% 38%, #ffe8c2aa 50%, transparent 51%), radial-gradient(1.2px 1.2px at 8% 64%, #ffffff88 50%, transparent 51%), radial-gradient(1.6px 1.6px at 48% 74%, #ffd7eaaa 50%, transparent 51%), radial-gradient(1.3px 1.3px at 78% 82%, #ffffffaa 50%, transparent 51%); background-size: 100% 100%; }
+    @keyframes blDrift { from { transform: translateY(-1.5%); } to { transform: translateY(1.5%); } }
+    .bl-card { position: relative; z-index: 1; width: min(560px, 100%); display: flex; flex-direction: column; align-items: center; }
+    .bl-mark { width: 72px; height: 72px; border-radius: 50%; display: grid; place-items: center; color: #261322; font-size: 34px; line-height: 1;
+      background: radial-gradient(circle at 35% 30%, #fff3d6, #ffd38a 45%, #ff9fd0 100%); box-shadow: 0 0 36px rgba(255,178,205,.5), 0 0 90px rgba(255,211,138,.28); animation: blPulse 2.6s ease-in-out infinite; }
+    @keyframes blPulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.045); } }
+    .bl-eyebrow { margin: 16px 0 0; font-size: 11px; letter-spacing: .32em; text-transform: uppercase; color: #ffd9a8cc; }
+    .bl-title { margin: 6px 0 0; font-family: 'Playfair Display', 'Cormorant Garamond', Georgia, serif; font-weight: 700; font-size: clamp(34px, 6.8vw, 52px); line-height: 1.05; color: #fff7ea; letter-spacing: .01em; }
+    .bl-title em { font-style: italic; color: #ffd9a8; }
+    .bl-title span { color: #ffb7d9; font-size: .66em; vertical-align: super; letter-spacing: .08em; }
+    .bl-sub { margin: 12px auto 0; max-width: 430px; font-size: 13.5px; line-height: 1.55; color: #e8dccbcc; }
+    .bl-bar { position: relative; width: min(360px, 82vw); height: 6px; margin-top: 26px; border-radius: 999px; background: rgba(255,255,255,.09); overflow: hidden; box-shadow: inset 0 1px 2px rgba(0,0,0,.4); }
+    .bl-bar i { display: block; height: 100%; width: 0%; border-radius: 999px; background: linear-gradient(90deg, #ffd38a, #ffc2dc 55%, #ff9fd0); box-shadow: 0 0 16px rgba(255,159,208,.6); transition: width .35s cubic-bezier(.22,.8,.28,1); }
+    .bl-meta { display: flex; align-items: center; justify-content: space-between; width: min(360px, 82vw); margin-top: 10px; font-size: 12px; color: #e8dccbaa; min-height: 18px; gap: 10px; }
+    .bl-meta #bl-step { font-size: 12px; color: #e8dccb99; max-width: 75%; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    #bl-pct { font-variant-numeric: tabular-nums; font-weight: 600; color: #ffe1b5; letter-spacing: .04em; }
+    #bl-status { margin: 22px 0 0; font-size: 13px; line-height: 1.5; color: #f6ecd8d9; max-width: 430px; }
+    .bl-foot { position: absolute; left: 0; right: 0; bottom: max(18px, env(safe-area-inset-bottom, 0px)); z-index: 1; font-size: 11px; letter-spacing: .06em; color: #e8dccb66; padding: 0 20px; }
+    #bl-retry { display: none; align-items: center; justify-content: center; margin-top: 16px; min-height: 46px; padding: 0 24px; border: 0; border-radius: 999px; background: linear-gradient(135deg, #ffe0ad, #ffc2dc 50%, #ff9fd0); color: #24141d; font: 600 14px 'Be Vietnam Pro', system-ui, sans-serif; cursor: pointer; box-shadow: 0 10px 28px rgba(255,143,200,.28); }
+    #boot-loader.error #bl-retry { display: inline-flex; }
+    #boot-loader.done { opacity: 0; transition: opacity .46s ease; pointer-events: none; }
+    @media (max-width: 430px) { .bl-mark { width: 60px; height: 60px; font-size: 28px; } .bl-sub { font-size: 12.5px; } .bl-foot { font-size: 10px; } .bl-bar, .bl-meta { width: min(300px, 80vw); } }
+    @media (prefers-reduced-motion: reduce) { #boot-loader::before, .bl-mark { animation: none !important; } .bl-bar i { transition: none; } #boot-loader.done { transition: none; } }
+  </style>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@300;400;500;600&family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500;1,600&family=Playfair+Display:ital,wght@0,500;0,600;0,700;0,800;1,500;1,600&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Crect width=%2764%27 height=%2764%27 rx=%2714%27 fill=%27%23081024%27/%3E%3Cg stroke=%27%23f6d28b%27 stroke-width=%273%27 stroke-linecap=%27round%27%3E%3Cpath d=%27M32 10v44M12 21l40 22M52 21L12 43%27/%3E%3C/g%3E%3C/svg%3E">
+  <link href="https://fonts.googleapis.com/css2?family=Dancing+Script:wght@600&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+</head>
+<body>
+
+<div id="boot-loader" role="status" aria-live="polite" aria-label="Đang tải Noel Tuyết 3D">
+  <div class="bl-card">
+    <div class="bl-mark" aria-hidden="true">❄</div>
+    <p class="bl-eyebrow">Đêm Giáng Sinh · 24.12</p>
+    <h1 class="bl-title">Noel <em>Tuyết</em> <span>3D</span></h1>
+    <p class="bl-sub">Một lối vào giữa rừng tuyết, nơi hành trình 60 giây dẫn tới Thiên hà tình yêu.</p>
+    <div class="bl-bar" id="bl-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="bl-fill"></i></div>
+    <div class="bl-meta"><span id="bl-pct">0%</span><span id="bl-step">Khởi động</span></div>
+    <p id="bl-status">Đang tải tài nguyên…</p>
+    <button id="bl-retry" type="button" hidden>Thử lại</button>
+  </div>
+  <div class="bl-foot">Chơi tốt nhất trên Chrome / Safari · Điện thoại nên xoay ngang khi cưỡi xe</div>
+</div>
+<script>
+(function () {
+  var el = document.getElementById('boot-loader'); if (!el) return;
+  var fill = document.getElementById('bl-fill'), bar = document.getElementById('bl-bar');
+  var pctEl = document.getElementById('bl-pct'), stepEl = document.getElementById('bl-step'), st = document.getElementById('bl-status'), retry = document.getElementById('bl-retry');
+  var last = 0, timer = null;
+  function set(p, label) {
+    p = Math.max(0, Math.min(100, Math.round(Number(p) || 0))); if (p < last) p = last; last = p;
+    fill.style.width = p + '%'; pctEl.textContent = p + '%'; if (bar) bar.setAttribute('aria-valuenow', String(p));
+    if (label) st.textContent = label;
+  }
+  function show(label, p) {
+    if (timer) { clearTimeout(timer); timer = null; }
+    last = 0; el.hidden = false; el.classList.remove('done', 'error'); retry.hidden = true;
+    document.documentElement.classList.add('booting'); set(p || 0, label || 'Đang tải tài nguyên…');
+  }
+  function finish(cb) {
+    set(100, 'Sẵn sàng'); el.classList.add('done');
+    timer = setTimeout(function () {
+      timer = null;
+      if (typeof cb === 'function') { try { cb(); } catch (e) { console.error(e); } }
+      el.hidden = true; el.classList.remove('done');
+      document.documentElement.classList.remove('booting');
+    }, 480);
+  }
+  function error(msg) {
+    if (timer) { clearTimeout(timer); timer = null; }
+    el.hidden = false; el.classList.remove('done'); el.classList.add('error');
+    document.documentElement.classList.add('booting');
+    st.textContent = msg || 'Không tải được tài nguyên. Vui lòng kiểm tra kết nối và thử lại.';
+    stepEl.textContent = 'Kiểm tra kết nối'; retry.hidden = false;
+  }
+  retry.addEventListener('click', function () { location.reload(); });
+  window.__NOEL_LOADER__ = { set: set, show: show, finish: finish, error: error };
+})();
+</script>
+<!-- ============================================================================
+     NOEL TUYẾT 3D — BODY MARKUP (UI only)
+     Drop-in replacement for the original block between <body> and the
+     Three.js <script> tag: #select-screen, #hud-controls, #hud-right,
+     #bike-ui, #warp-flash, #role-toast, #room-full-screen.
+     All IDs / state classes used by the existing JS are preserved.
+     New elements: #ui-fx, #cine-bars, #journey-hud (+ children),
+     #minimap (+ children), #world-chip, #stage-banner, #hint.
+     ============================================================================ -->
+
+<!-- 1. Cinematic FX: edge vignette, soft top/bottom shades, film grain. Never blocks pointer. -->
+<div id="ui-fx" aria-hidden="true">
+  <div class="fx-shade fx-shade-top"></div>
+  <div class="fx-shade fx-shade-bottom"></div>
+  <div class="fx-vignette"></div>
+  <div class="fx-grain"></div>
+</div>
+<!-- Optional letterbox bars: toggle <body class="cinematic"> (e.g. during warp / auto-hike). -->
+<div id="cine-bars" aria-hidden="true"></div>
+
+<!-- 2. Character select. Live 3D stays visible; only top & bottom are darkened. -->
+<div id="select-screen" role="dialog" aria-label="Chọn nhân vật">
+  <header class="select-header">
+    <p class="select-eyebrow">Hành trình qua những ngọn đồi tuyết</p>
+    <h1 class="select-title">Noel <em>Tuyết</em> <span class="title-num">3D</span></h1>
+    <div class="select-ornament" aria-hidden="true">
+      <span></span>
+      <svg viewBox="0 0 24 24"><path d="M12 2l2.1 7.9L22 12l-7.9 2.1L12 22l-2.1-7.9L2 12l7.9-2.1L12 2z"/></svg>
+      <span></span>
+    </div>
+    <p class="select-tagline">Đêm Giáng Sinh lặng lẽ trên những ngọn đồi tuyết — nơi một cánh cổng ánh sáng đang chờ bạn.</p>
+  </header>
+
+  <div class="select-dock">
+    <div class="select-route" aria-label="Hành trình 60 giây, 7 chặng, 1 cổng dịch chuyển">
+      <span class="route-stat">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.2V12l3.2 2"/></svg>
+        <b>60</b> giây
+      </span>
+      <span class="route-sep" aria-hidden="true"></span>
+      <span class="route-stat">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20c5-1 3.5-6 6.5-7.5 2.8-1.4 4.8.8 6.3-2 1-1.8 1-3.8 1.2-5.5"/><circle cx="5" cy="20" r="1.6"/><circle cx="19" cy="5" r="1.6"/></svg>
+        <b>7</b> chặng
+      </span>
+      <span class="route-sep" aria-hidden="true"></span>
+      <span class="route-stat">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 20.5V10a6.5 6.5 0 0 1 13 0v10.5"/><path d="M9.5 20.5V11a2.5 2.5 0 0 1 5 0v9.5"/><path d="M12 9.4l.8 2.1 2.1.8-2.1.8-.8 2.1-.8-2.1-2.1-.8 2.1-.8.8-2.1z" fill="currentColor" stroke="none"/></svg>
+        <b>1</b> cổng dịch chuyển
+      </span>
+    </div>
+
+    <div class="choices">
+      <button id="pickNam" class="char-btn male" type="button" aria-label="Chọn nhân vật Nam">
+        <span class="char-avatar" aria-hidden="true">
+          <svg viewBox="0 0 32 32">
+            <circle cx="16" cy="11" r="5"/>
+            <path d="M7 27c0-5 4-8.5 9-8.5s9 3.5 9 8.5"/>
+            <path d="M11 8.5c1.5-2.5 8.5-2.5 10 0"/>
+          </svg>
+        </span>
+        <span class="char-meta">
+          <span class="char-role">Lữ khách</span>
+          <span class="char-name">Nam</span>
+          <span class="char-sub">Áo xanh · Khăn đỏ</span>
+        </span>
+        <span class="char-arrow" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><path d="M5 12h13M13 6l6 6-6 6"/></svg>
+        </span>
+      </button>
+      <button id="pickNu" class="char-btn female" type="button" aria-label="Chọn nhân vật Nữ">
+        <span class="char-avatar" aria-hidden="true">
+          <svg viewBox="0 0 32 32">
+            <circle cx="16" cy="11" r="4.8"/>
+            <path d="M9.5 11.5c0-4 2.5-6.5 6.5-6.5s6.5 2.5 6.5 6.5c0 2.5.8 4.2 1.8 5.2"/>
+            <path d="M9.5 11.5c0 2.5-.8 4.2-1.8 5.2"/>
+            <path d="M7 27c1-5.2 4-8.5 9-8.5s8 3.3 9 8.5"/>
+          </svg>
+        </span>
+        <span class="char-meta">
+          <span class="char-role">Lữ khách</span>
+          <span class="char-name">Nữ</span>
+          <span class="char-sub">Áo đỏ · Khăn trắng</span>
+        </span>
+        <span class="char-arrow" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><path d="M5 12h13M13 6l6 6-6 6"/></svg>
+        </span>
+      </button>
+    </div>
+
+    <p class="select-hint">Chọn nhân vật để bắt đầu</p>
+  </div>
+</div>
+
+<!-- 3. Journey HUD (top-left). Shown by <body class="in-game">; hidden by body.world2.
+     #journey-btn is the "Hành trình 60s" guided auto-hike button — the lead wires its click. -->
+<div id="journey-hud" aria-label="Hành trình">
+  <div class="brand">
+    <svg class="brand-mark" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5v19M2.5 12h19M5.3 5.3l13.4 13.4M18.7 5.3L5.3 18.7" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" fill="none"/><circle cx="12" cy="12" r="2" fill="none" stroke="currentColor" stroke-width="1.1"/></svg>
+    <span class="brand-name">Noel Tuyết <em>3D</em></span>
+  </div>
+
+  <section class="journey-panel">
+    <div class="journey-top">
+      <p class="journey-eyebrow">Hành trình đến cổng dịch chuyển</p>
+    </div>
+    <h2 id="journey-stage">Khởi hành</h2>
+    <p id="journey-stage-sub">Rời quảng trường làng, theo lối mòn vào rừng thông.</p>
+
+    <div class="journey-progress">
+      <div class="journey-track">
+        <div id="journey-progress-fill"></div>
+        <!-- 7 tick dots, positioned at the stage t values (0–100%). JS toggles .done/.current. -->
+        <ol id="journey-stages" class="journey-stages" aria-hidden="true">
+          <li class="jstage current" style="left:0%"></li>
+          <li class="jstage" style="left:14%"></li>
+          <li class="jstage" style="left:30%"></li>
+          <li class="jstage" style="left:46%"></li>
+          <li class="jstage" style="left:62%"></li>
+          <li class="jstage" style="left:80%"></li>
+          <li class="jstage" style="left:100%"></li>
+        </ol>
+      </div>
+      <span id="journey-percent">0%</span>
+    </div>
+
+    <div class="journey-foot">
+      <span id="journey-step">Chặng 01 / 07</span>
+      <span class="journey-timer"><span class="timer-label">Còn</span> <b id="journey-timer">01:00</b></span>
+    </div>
+  </section>
+
+  <button id="journey-btn" type="button" aria-label="Bắt đầu hành trình tự động 60 giây">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.6"/><path d="M15.4 8.6l-2 4.8-4.8 2 2-4.8 4.8-2z"/></svg>
+    <span id="journey-btn-label">Hành trình 60s</span>
+    <svg class="jb-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>
+  </button>
+</div>
+
+<!-- 4. Minimap (top-right). SVG viewBox 0 0 100 100.
+     #minimap-path: set d in 0–100 coords. #minimap-dot / #minimap-portal: set left/top %.
+     World→map: u = 50 + (x - 1) * 0.29 ; v = 50 + (z + 120) * 0.29 (see NOTES.md). -->
+<!-- ============================================================================
+     MINIMAP v2 — "ĐƯỜNG ĐÈO TUYẾT" (snowy mountain-pass medallion)
+     Replace the whole <aside id="minimap"> … </aside> block with this.
+     Kept contract: #minimap, .minimap-map, svg.minimap-svg (viewBox 0 0 100 100),
+     #minimap-path (helper sets d), #minimap-dot (helper sets left/top %),
+     #minimap-portal (helper sets left/top % at path end).
+     New, helper-aware (optional): #minimap-start (left/top % at path start),
+     #minimap-progress (stroke-dashoffset 100 → 0 from journey progress),
+     --mm-rot on #minimap-dot (travel direction, for the arrow + trail).
+     Show/hide rules are unchanged: body.in-game.bike-map:not(.world2) #minimap.
+     ============================================================================ -->
+<aside id="minimap" aria-label="Bản đồ hành trình">
+  <div class="minimap-map">
+    <svg class="minimap-svg" viewBox="0 0 100 100" aria-hidden="true">
+      <defs>
+        <radialGradient id="mm-sky" cx="46%" cy="30%" r="78%">
+          <stop offset="0%" stop-color="#26466f"/>
+          <stop offset="46%" stop-color="#0f2244"/>
+          <stop offset="100%" stop-color="#050b1a"/>
+        </radialGradient>
+        <linearGradient id="mm-ridge-far" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#a8cbf2" stop-opacity=".5"/>
+          <stop offset="55%" stop-color="#3f6398" stop-opacity=".28"/>
+          <stop offset="100%" stop-color="#0c1c38" stop-opacity="0"/>
+        </linearGradient>
+        <linearGradient id="mm-ridge-mid" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#c9e0f8" stop-opacity=".36"/>
+          <stop offset="62%" stop-color="#4a6d9f" stop-opacity=".15"/>
+          <stop offset="100%" stop-color="#0c1c38" stop-opacity="0"/>
+        </linearGradient>
+        <linearGradient id="mm-snowfield" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#dcecff" stop-opacity=".28"/>
+          <stop offset="55%" stop-color="#8fb4e0" stop-opacity=".11"/>
+          <stop offset="100%" stop-color="#7ea6d8" stop-opacity=".02"/>
+        </linearGradient>
+        <linearGradient id="mm-route-grad" x1="0" y1="1" x2="0" y2="0">
+          <stop offset="0%" stop-color="#a6d8ff"/>
+          <stop offset="30%" stop-color="#f6d28b"/>
+          <stop offset="72%" stop-color="#ffe7b0"/>
+          <stop offset="100%" stop-color="#fff9ee"/>
+        </linearGradient>
+        <linearGradient id="mm-progress-grad" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="#fff3d2"/>
+          <stop offset="45%" stop-color="#f6d28b"/>
+          <stop offset="100%" stop-color="#e8b86a"/>
+        </linearGradient>
+        <radialGradient id="mm-aurora" cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stop-color="#86ece0" stop-opacity=".55"/>
+          <stop offset="52%" stop-color="#6fb6e8" stop-opacity=".2"/>
+          <stop offset="100%" stop-color="#6fb6e8" stop-opacity="0"/>
+        </radialGradient>
+        <radialGradient id="mm-vignette" cx="50%" cy="48%" r="62%">
+          <stop offset="0%" stop-color="#030814" stop-opacity="0"/>
+          <stop offset="60%" stop-color="#030814" stop-opacity="0"/>
+          <stop offset="100%" stop-color="#030814" stop-opacity=".74"/>
+        </radialGradient>
+        <radialGradient id="mm-snowglow" cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stop-color="#f2f9ff" stop-opacity=".95"/>
+          <stop offset="100%" stop-color="#f2f9ff" stop-opacity="0"/>
+        </radialGradient>
+        <filter id="mm-blur" x="-50%" y="-50%" width="200%" height="200%">
+          <feGaussianBlur stdDeviation="1.2"/>
+        </filter>
+        <clipPath id="mm-clip"><circle cx="50" cy="50" r="48"/></clipPath>
+        <!-- tiny snow-laden pine; tip at (0,0), base at y≈5.3 -->
+        <g id="mm-pine">
+          <path d="M0 0L-1.55 2.5h3.1zM0 1.45L-1.95 4.3h3.9z" fill="currentColor"/>
+          <path d="M0 0L-0.62 1.2h1.24z" fill="rgba(255,255,255,.66)"/>
+          <path d="M0 4.2v1.05" stroke="currentColor" stroke-width=".4" stroke-linecap="round"/>
+        </g>
+      </defs>
+
+      <!-- night sky base -->
+      <circle cx="50" cy="50" r="50" fill="url(#mm-sky)"/>
+
+      <g clip-path="url(#mm-clip)">
+        <!-- aurora / moonlit horizon -->
+        <ellipse cx="33" cy="20" rx="36" ry="18" fill="url(#mm-aurora)" opacity=".75"/>
+        <ellipse cx="73" cy="14" rx="26" ry="13" fill="url(#mm-aurora)" opacity=".42"/>
+
+        <!-- snow stars -->
+        <g fill="rgba(255,248,232,.85)">
+          <circle class="mm-star" cx="20" cy="11" r=".5" style="animation-delay:-.4s"/>
+          <circle class="mm-star" cx="59" cy="9" r=".42" style="animation-delay:-1.6s"/>
+          <circle class="mm-star" cx="74" cy="6.5" r=".38" style="animation-delay:-2.4s"/>
+          <circle class="mm-star" cx="90" cy="16" r=".46" style="animation-delay:-.9s"/>
+          <circle class="mm-star" cx="11" cy="20" r=".36" style="animation-delay:-2s"/>
+          <circle cx="67" cy="17" r=".3" opacity=".55"/>
+          <circle cx="30" cy="6.5" r=".3" opacity=".55"/>
+          <circle cx="94" cy="35" r=".32" opacity=".45"/>
+        </g>
+
+        <!-- far mountain chain -->
+        <path d="M-6 43 L2 32 L8 36 L15 22 L22 31 L28 26 L35 33 L43 23 L50 30 L57 19 L64 28 L71 24 L79 33 L87 25 L94 31 L104 25 L104 46 L-6 46 Z" fill="url(#mm-ridge-far)"/>
+        <path d="M15 22 L19 26.5 L22 31 M43 23 L46.5 27 L50 30 M57 19 L60.5 24 L64 28 M79 33 L83 29 L87 25 M2 32 L5.5 34.5 L8 36" fill="none" stroke="rgba(243,250,255,.6)" stroke-width=".5" stroke-linecap="round" stroke-linejoin="round" opacity=".85"/>
+
+        <!-- mid mountain chain -->
+        <path d="M-6 50 L3 43 L11 46 L19 37 L27 45 L35 41 L43 47 L52 40 L60 46 L68 41 L77 47 L87 39 L95 45 L104 41 L104 56 L-6 56 Z" fill="url(#mm-ridge-mid)"/>
+        <path d="M19 37 L23 41 L27 45 M52 40 L56 43.5 L60 46 M87 39 L91 42 L95 45" fill="none" stroke="rgba(243,250,255,.46)" stroke-width=".45" stroke-linecap="round" stroke-linejoin="round"/>
+
+        <!-- snowfield bands -->
+        <path d="M-6 60 C 10 54, 22 59, 34 55 S 58 51, 72 56 S 92 52, 106 58 L106 106 L-6 106 Z" fill="url(#mm-snowfield)"/>
+        <path d="M-6 74 C 14 68, 30 73, 44 69 S 70 64, 84 70 S 98 68, 106 72 L106 106 L-6 106 Z" fill="rgba(205,230,255,.07)"/>
+
+        <!-- contour rings (hills) -->
+        <g fill="none" stroke="rgba(190,227,255,.16)" stroke-width=".4">
+          <ellipse cx="18" cy="71" rx="13" ry="7.6" transform="rotate(12 18 71)"/>
+          <ellipse cx="18" cy="71" rx="8.8" ry="5.1" transform="rotate(12 18 71)"/>
+          <ellipse cx="18" cy="71" rx="4.8" ry="2.7" transform="rotate(12 18 71)"/>
+          <ellipse cx="83" cy="81" rx="12" ry="7" transform="rotate(-16 83 81)"/>
+          <ellipse cx="83" cy="81" rx="8" ry="4.6" transform="rotate(-16 83 81)"/>
+          <ellipse cx="83" cy="81" rx="4.2" ry="2.4" transform="rotate(-16 83 81)"/>
+          <ellipse cx="88" cy="33" rx="10" ry="6" transform="rotate(20 88 33)"/>
+          <ellipse cx="88" cy="33" rx="6.4" ry="3.8" transform="rotate(20 88 33)"/>
+          <ellipse cx="13" cy="40" rx="9" ry="5.5" transform="rotate(-14 13 40)"/>
+          <ellipse cx="13" cy="40" rx="5.6" ry="3.3" transform="rotate(-14 13 40)"/>
+        </g>
+
+        <!-- snow drifts -->
+        <g fill="rgba(226,242,255,.17)">
+          <ellipse cx="38" cy="84" rx="8" ry="2.2" transform="rotate(-7 38 84)"/>
+          <ellipse cx="68" cy="76" rx="6" ry="1.8" transform="rotate(9 68 76)"/>
+          <ellipse cx="24" cy="60" rx="5" ry="1.5" transform="rotate(6 24 60)"/>
+          <ellipse cx="54" cy="70" rx="5.5" ry="1.6" transform="rotate(-4 54 70)"/>
+        </g>
+
+        <!-- pine forest clusters -->
+        <g class="mm-forest">
+          <!-- bottom-left -->
+          <use href="#mm-pine" transform="translate(29.5 75) scale(1.4)"/>
+          <use href="#mm-pine" transform="translate(33.5 78.5) scale(1.05)"/>
+          <use href="#mm-pine" transform="translate(37 75.5) scale(1.25)"/>
+          <use href="#mm-pine" transform="translate(25 79) scale(1)"/>
+          <use href="#mm-pine" transform="translate(40.5 80.5) scale(.9)"/>
+          <!-- bottom-right -->
+          <use href="#mm-pine" transform="translate(67 85) scale(1.1)"/>
+          <use href="#mm-pine" transform="translate(71 82.5) scale(1.35)"/>
+          <use href="#mm-pine" transform="translate(75 86) scale(1)"/>
+          <use href="#mm-pine" transform="translate(78.5 82.5) scale(.9)"/>
+          <!-- right edge -->
+          <use href="#mm-pine" transform="translate(81 65.5) scale(1.2)"/>
+          <use href="#mm-pine" transform="translate(85.5 68.5) scale(1)"/>
+          <use href="#mm-pine" transform="translate(88.5 63.5) scale(1.25)"/>
+          <use href="#mm-pine" transform="translate(82 56.5) scale(1.05)"/>
+          <!-- left edge -->
+          <use href="#mm-pine" transform="translate(13.5 46) scale(1.15)"/>
+          <use href="#mm-pine" transform="translate(17.5 49.5) scale(1)"/>
+          <use href="#mm-pine" transform="translate(11 52.5) scale(1.2)"/>
+          <use href="#mm-pine" transform="translate(16 55.5) scale(.95)"/>
+          <!-- top-left -->
+          <use href="#mm-pine" transform="translate(12 20.5) scale(1.15)"/>
+          <use href="#mm-pine" transform="translate(16 23.5) scale(1)"/>
+          <use href="#mm-pine" transform="translate(20 21) scale(1.25)"/>
+          <!-- top-right -->
+          <use href="#mm-pine" transform="translate(79 17.5) scale(1.1)"/>
+          <use href="#mm-pine" transform="translate(83 20.5) scale(1.3)"/>
+          <use href="#mm-pine" transform="translate(88 18) scale(1)"/>
+        </g>
+
+        <!-- snow glints -->
+        <g fill="url(#mm-snowglow)">
+          <circle cx="47" cy="72" r="1.5" opacity=".85"/>
+          <circle cx="61" cy="57" r="1.1" opacity=".6"/>
+          <circle cx="33" cy="63" r="1" opacity=".55"/>
+          <circle cx="55" cy="34" r="1.2" opacity=".55"/>
+        </g>
+
+        <!-- ink vignette so the gold route pops -->
+        <circle cx="50" cy="50" r="50" fill="url(#mm-vignette)"/>
+
+        <!-- compass/distance ticks (dashed circles) -->
+        <g transform="rotate(-90 50 50)" fill="none" stroke-linecap="round">
+          <circle cx="50" cy="50" r="46.4" stroke="rgba(190,227,255,.3)" stroke-width=".7" stroke-dasharray="1.1 7.0"/>
+          <circle cx="50" cy="50" r="46.4" stroke="rgba(246,210,139,.65)" stroke-width=".9" stroke-dasharray="2.4 70.5"/>
+        </g>
+
+        <!-- glowing switchback route (helper injects d on #minimap-path) -->
+        <path id="minimap-path" d="M48.60 91.28L50.64 91.51L52.69 91.61L54.70 91.25L56.63 90.58L58.51 89.78L60.36 88.90L62.09 87.82L63.64 86.48L65.01 84.97L66.23 83.32L67.29 81.58L68.17 79.73L68.91 77.82L69.51 75.87L69.96 73.88L70.28 71.86L70.43 69.82L70.46 67.77L70.42 65.73L70.32 63.68L70.15 61.63L69.90 59.60L69.48 57.61L68.89 55.65L68.35 53.68L67.44 51.85L66.33 50.12L65.17 48.42L63.63 47.08L62.05 45.78L60.32 44.73L58.41 43.97L56.41 43.45L54.39 43.33L52.36 43.63L50.40 44.20L48.56 45.09L46.82 46.17L45.27 47.50L43.55 48.60L41.66 49.40L39.69 49.94L37.65 50.23L35.62 50.27L33.64 49.75L31.91 48.67L30.58 47.12L29.77 45.24L29.55 43.22L29.56 41.14L29.56 39.08L29.56 37.03L29.56 34.97L29.56 32.91L29.56 30.86L29.56 28.80L29.56 26.74L29.56 24.68L29.60 22.63L30.01 20.62L30.97 18.80L32.39 17.33L34.16 16.30L36.16 15.84L38.21 15.63L40.17 15.02L41.86 13.87L43.19 12.30L44.02 10.42L44.31 8.39"/>
+        <use href="#minimap-path" class="mm-route-dash"/>
+      </g>
+
+      <!-- inner rim + journey progress arc -->
+      <circle cx="50" cy="50" r="48.1" fill="none" stroke="rgba(246,210,139,.24)" stroke-width=".5"/>
+      <circle cx="50" cy="50" r="48.7" fill="none" stroke="rgba(3,8,20,.55)" stroke-width="2.2"/>
+      <circle cx="50" cy="50" r="48.7" fill="none" stroke="rgba(246,210,139,.16)" stroke-width="1.1"/>
+      <circle id="minimap-progress" cx="50" cy="50" r="48.7" fill="none" stroke="url(#mm-progress-grad)" stroke-width="1.3" stroke-linecap="round" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100" transform="rotate(-90 50 50)"/>
+    </svg>
+
+    <span class="mm-glass" aria-hidden="true"></span>
+    <span class="mm-rim" aria-hidden="true"></span>
+
+    <!-- start (helper positions at path start; static default = route start) -->
+    <span id="minimap-start" style="left:48.60%;top:91.28%" aria-hidden="true">
+      <svg viewBox="0 0 24 24"><path d="M6 21V4"/><path d="M6 5h9l-2 3 2 3H6"/></svg>
+    </span>
+    <!-- destination portal (helper positions at path end) -->
+    <span id="minimap-portal" style="left:44.31%;top:8.39%" aria-hidden="true">
+      <svg viewBox="0 0 24 24"><path d="M12 2l2.4 7.6L22 12l-7.6 2.4L12 22l-2.4-7.6L2 12l7.6-2.4L12 2z"/></svg>
+    </span>
+    <!-- rider marker: helper sets left/top % + --mm-rot (travel direction) -->
+    <span id="minimap-dot" style="left:48.60%;top:91.28%" aria-hidden="true"><i class="mm-rider-trail"></i><i class="mm-rider-arrow"></i></span>
+  </div>
+
+  <div class="minimap-label" aria-hidden="true">
+    <span class="mm-title-main">Đường Đèo Tuyết</span>
+    <span class="mm-title-sub"><i class="mm-north-arrow"></i>Bắc<b>·</b>Lộ trình<b>·</b>7 chặng</span>
+  </div>
+</aside>
+
+<!-- 5. World-2 chip (shown by body.in-game.world2) -->
+<div id="world-chip" aria-hidden="true">
+  <svg viewBox="0 0 24 24"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2L12 2z"/></svg>
+  <span>Đảo Thiên Hà Pha Lê</span>
+</div>
+
+<!-- 6. Stage banner (top-centre, transient). Set #stage-banner-title / -sub / -eyebrow, toggle .show. -->
+<div id="stage-banner" role="status" aria-live="polite">
+  <div class="stage-banner-inner">
+    <span class="stage-banner-eyebrow" id="stage-banner-eyebrow">Chặng 01 · 07</span>
+    <h2 id="stage-banner-title">Khởi hành</h2>
+    <p id="stage-banner-sub">Rời quảng trường làng, theo lối mòn vào rừng thông.</p>
+  </div>
+</div>
+
+<!-- 7. Controls (IDs & state classes unchanged) -->
+<div id="hud-controls">
+  <button id="auto-run-btn" class="hud-circle-btn" type="button" aria-label="Tự động chạy" data-label="Tự chạy">
+    <svg viewBox="0 0 24 24">
+      <circle cx="13.5" cy="4.2" r="2.1"/>
+      <path d="M10.2 7.4l3.6.3 2.5 2.4c.5.5 1.3.4 1.7-.1.4-.5.3-1.2-.2-1.6l-3-2.7c-.4-.3-.9-.5-1.4-.5l-3.4-.2c-.8 0-1.5.4-2 1L5.8 8.7c-.4.5-.3 1.2.2 1.6.5.4 1.2.3 1.6-.2l1.6-1.9.7 2.8-3.4 4.2-3.2 1c-.6.2-1 .9-.8 1.5.2.6.9 1 1.5.8l3.7-1.1c.3-.1.6-.3.8-.6l2.4-3 2.2 2.4-.8 4.4c-.1.7.3 1.3 1 1.4.7.1 1.3-.3 1.4-1l1-5.2c.1-.4 0-.9-.3-1.2l-2.8-3 .7-3.4 1.9 1.6c.4.4 1 .4 1.4 0 .4-.4.4-1 0-1.4l-2.6-2.2z"/>
+    </svg>
+  </button>
+  <div id="joy-base">
+    <div id="joy-knob"></div>
+  </div>
+</div>
+
+<div id="hud-right">
+  <button id="sit-btn" class="hud-circle-btn" type="button" aria-label="Ngồi" data-label="Ngồi">
+    <svg viewBox="0 0 24 24">
+      <circle cx="12.5" cy="4.8" r="2.1"/>
+      <path d="M9.6 8.3c-.6.4-1 1-.9 1.7l.6 4.1c.1.7.7 1.3 1.5 1.3h3.5l1.2 4.1c.2.6.9 1 1.5.8.6-.2 1-.9.8-1.5l-1.5-5c-.2-.6-.8-1-1.4-1h-2.8l-.3-1.8 2.4 1.1c.6.3 1.3 0 1.6-.6.3-.6 0-1.3-.6-1.6l-3.6-1.7c-.7-.3-1.5-.3-2 .1z"/>
+    </svg>
+  </button>
+  <button id="jump-btn" class="hud-circle-btn" type="button" aria-label="Nhảy" data-label="Nhảy">
+    <svg viewBox="0 0 24 24">
+      <circle cx="12" cy="4.2" r="2.1"/>
+      <path d="M8.1 9.6l3.2-1.8c.5-.3 1.1-.3 1.6 0l3.2 1.8c.6.3.8 1 .5 1.6-.3.6-1 .8-1.6.5L13 10.6v3.2l2.7 3.1c.4.5.4 1.2-.1 1.7-.5.4-1.2.4-1.7-.1L12 16.3l-1.9 2.2c-.4.5-1.2.5-1.7.1-.5-.4-.5-1.2-.1-1.7L11 13.8v-3.2l-2 1.1c-.6.3-1.3.1-1.6-.5-.3-.6-.1-1.3.7-1.6z"/>
+    </svg>
+  </button>
+</div>
+
+<div id="bike-ui" aria-hidden="true">
+  <button id="btn-bike-drive" class="bike-pill-btn primary" type="button">
+    <svg viewBox="0 0 24 24"><path d="M19 13h-1.1l-1.9-4.6c-.3-.8-1.1-1.4-2-1.4H11v2h2.9l1.2 3H9.8l-1.4-2H5v2h2.3l1.5 2.1c-.5.6-.8 1.4-.8 2.2 0 1.9 1.6 3.5 3.5 3.5 1.7 0 3.1-1.2 3.4-2.8h1.2c.3 1.6 1.7 2.8 3.4 2.8 1.9 0 3.5-1.6 3.5-3.5S20.9 13 19 13zm-7.5 5c-.8 0-1.5-.7-1.5-1.5s.7-1.5 1.5-1.5 1.5.7 1.5 1.5-.7 1.5-1.5 1.5zm7.5 0c-.8 0-1.5-.7-1.5-1.5s.7-1.5 1.5-1.5 1.5.7 1.5 1.5-.7 1.5-1.5 1.5z"/></svg>
+    <span>Lái xe (Ngồi trước)</span>
+  </button>
+  <button id="btn-bike-pass" class="bike-pill-btn" type="button">
+    <svg viewBox="0 0 24 24"><path d="M12 4a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5zm-4 8c0-1.1.9-2 2-2h4c1.1 0 2 .9 2 2v4h-2v5h-4v-5H8v-4z"/></svg>
+    <span>Ngồi sau</span>
+  </button>
+  <button id="btn-autodrive" class="bike-pill-btn primary" type="button" style="display:none">
+    <svg viewBox="0 0 24 24"><path d="M12 2l4.5 9h-3v8h-3v-8h-3L12 2zm-7 18h14v2H5v-2z"/></svg>
+    <span id="autodrive-label">Tự lái</span>
+  </button>
+  <button id="btn-bike-stop" class="bike-pill-btn" type="button" style="display:none" aria-label="Dừng xe để ngắm cảnh">
+    <svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor"/></svg>
+    <span>Dừng xe</span>
+  </button>
+  <button id="btn-dismount" class="bike-pill-btn" type="button" style="display:none">
+    <svg viewBox="0 0 24 24"><path d="M12 3v11m0 0l-4.2-4.2M12 14l4.2-4.2M5 20h14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <span>Xuống xe</span>
+  </button>
+</div>
+
+<!-- 8. Desktop control hint (hidden on coarse pointers / short screens) -->
+<div id="hint" aria-hidden="true">
+  <span><kbd>WASD</kbd>di chuyển</span>
+  <i class="hint-sep"></i>
+  <span><kbd>Kéo chuột</kbd>xoay</span>
+  <i class="hint-sep"></i>
+  <span><kbd>Shift</kbd>chạy</span>
+  <i class="hint-sep"></i>
+  <span><kbd>Space</kbd>nhảy</span>
+  <i class="hint-sep"></i>
+  <span><kbd>C</kbd>ngồi</span>
+  <i class="hint-sep"></i>
+  <span><kbd>Q/E</kbd>xoay</span>
+  <i class="hint-sep"></i>
+  <span><kbd>Cuộn</kbd>zoom</span>
+</div>
+
+<div id="warp-flash"></div>
+<div id="role-toast" role="status" aria-live="polite"></div>
+
+<div id="room-full-screen" role="alertdialog" aria-modal="true" aria-label="Phòng đã đầy">
+  <div class="full-card">
+    <div class="full-icon" aria-hidden="true">
+      <svg viewBox="0 0 24 24"><path d="M12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6L5.6 18.4"/><circle cx="12" cy="12" r="2.4"/></svg>
+    </div>
+    <p class="full-eyebrow">Phòng đã đầy</p>
+    <h2>Phòng đã đủ 2 người chơi</h2>
+    <p id="room-full-msg">Hiện đã có 2 người đang ở trong thế giới Giáng Sinh. Bạn không thể vào lúc này, vui lòng thử lại khi có người thoát.</p>
+  </div>
+</div>
+
+<div id="galaxy-root" aria-hidden="true">
+    <button id="gx-back" type="button">Về làng Noel</button>
+</div>
+<div id="gx-flash" aria-hidden="true"></div>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

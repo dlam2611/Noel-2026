@@ -1,0 +1,36 @@
+/* ===== Round 8: không gian Thiên hà tình yêu + chuyển cảnh từ hầm băng ===== */
+body.galaxy-on { overflow: hidden !important; background: #07040b !important; }
+body.galaxy-on > *:not(canvas):not(#galaxy-root):not(#gx-flash):not(script):not(style):not(link) { display: none !important; }
+#galaxy-root { position: fixed; inset: 0; z-index: 9000; display: none; overflow: hidden; background: #07040b; color: #ffe6f4; opacity: 0; pointer-events: none; touch-action: none; -webkit-tap-highlight-color: transparent; transform-origin: 50% 50%; will-change: opacity, transform; }
+#galaxy-root.on { display: block; pointer-events: auto; }
+#galaxy-root canvas { position: absolute; inset: 0; width: 100% !important; height: 100% !important; display: block; touch-action: none; }
+#galaxy-root h1 { position: absolute; top: env(safe-area-inset-top, 0px); left: 0; right: 0; margin: 0; padding-top: 20px; text-align: center; font: 600 clamp(28px, 6vw, 46px) 'Dancing Script', cursive; color: #ffe6f4; text-shadow: 0 0 18px #ff7fc4; pointer-events: none; z-index: 5; }
+#galaxy-root button { position: absolute; right: 14px; padding: 8px 14px; border: 1px solid #ffffff55; border-radius: 99px; background: #1a0f22cc; color: #ffe6f4; font: 14px system-ui, sans-serif; cursor: pointer; z-index: 12; -webkit-appearance: none; appearance: none; }
+#galaxy-root button:focus-visible { outline: 2px solid #ff9fd0; }
+#gx-m { top: calc(env(safe-area-inset-top, 0px) + 14px); }
+#gx-photos { top: calc(env(safe-area-inset-top, 0px) + 58px); }
+#gx-back { top: calc(env(safe-area-inset-top, 0px) + 14px); opacity: 0; pointer-events: none; transition: opacity .35s ease; }
+#galaxy-root.gx-ready #gx-back { opacity: 1; pointer-events: auto; }
+/* Round 11 (mobile UX): nút "Về làng Noel" đạt chuẩn vùng chạm ≥ 44px trên điện thoại */
+@media (max-width: 720px), (pointer: coarse) {
+  #galaxy-root button { min-height: 44px; padding: 10px 16px; font-size: 14px; }
+  #gx-back { top: calc(env(safe-area-inset-top, 0px) + 10px); right: 10px; }
+}
+#gx-ql { position: fixed; inset: 0; z-index: 30; overflow: auto; padding: 24px 16px; background: #160c1f; text-align: center; font: 15px system-ui, sans-serif; color: #ffe6f4; }
+#gx-ql[hidden] { display: none; }
+#gx-ql h2 { margin: 0 0 14px; font-weight: 600; }
+#gx-ql p { margin: 0 0 16px; opacity: .85; }
+#gx-ql a { color: #ff9fd0; }
+#gx-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 14px; max-width: 520px; margin: 0 auto 24px; }
+#gx-grid img { width: 100%; aspect-ratio: 1; border-radius: 8px; background: #2b1a38; display: block; object-fit: cover; }
+#gx-grid label, #gx-grid button { position: static; display: block; width: 100%; box-sizing: border-box; margin-top: 6px; padding: 7px; border: 1px solid #ffffff55; border-radius: 99px; background: none; color: inherit; font: inherit; cursor: pointer; text-align: center; }
+#gx-grid label:focus-within { outline: 2px solid #ff9fd0; }
+#gx-grid input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+/* Round 11: flare ấm hồng-vàng (lõi vàng kem → hồng đào → tím nhạt → trong suốt ở rìa) thay cho mảng hồng
+   trắng phẳng cũ. Opacity do JS rAF điều khiển (beginGalaxyTransition) nên chạy cả khi reduced-motion tắt CSS. */
+#gx-flash { position: fixed; inset: 0; z-index: 9600; pointer-events: none; opacity: 0; will-change: opacity; background:
+  radial-gradient(ellipse 58% 52% at 50% 52%, rgba(255,252,244,1) 0%, rgba(255,241,216,0.96) 8%, rgba(255,220,196,0.9) 17%, rgba(255,176,204,0.82) 31%, rgba(232,140,234,0.62) 50%, rgba(150,96,212,0.34) 72%, rgba(70,40,130,0) 100%); }
+#gx-flash::after { content: ""; position: absolute; left: 0; right: 0; top: 49%; height: 9%; transform: translateY(-50%); background: linear-gradient(90deg, rgba(255,226,180,0) 0%, rgba(255,238,206,0.2) 24%, rgba(255,250,236,0.5) 50%, rgba(255,238,206,0.2) 76%, rgba(255,226,180,0) 100%); filter: blur(10px); opacity: .85; }
+#gx-flash.go { animation: gxFlash 1.65s cubic-bezier(.34,.02,.2,1) both; }
+@keyframes gxFlash { 0% { opacity: 0; } 24% { opacity: .4; } 42% { opacity: .66; } 56% { opacity: .56; } 76% { opacity: .2; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { #gx-flash.go { animation-duration: .8s; } }
