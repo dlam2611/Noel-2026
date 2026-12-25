@@ -219,3 +219,44 @@ body.room-flow { overflow: hidden; }
   .rs, .rs-btn, .rs-role, .rs-input { transition: none !important; }
   .rs-btn .spinner { animation-duration: 1.4s; }
 }
+
+
+/* ===== Round 18: overlay xoay ngang + toàn màn hình cho điện thoại ===== */
+#noel-rotate { display: none; }
+@media (orientation: portrait) {
+  body.noel-phone #noel-rotate {
+    display: flex;
+    position: fixed;
+    inset: 0;
+    z-index: 99000;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    padding: 26px 22px calc(26px + env(safe-area-inset-bottom, 0px));
+    text-align: center;
+    color: #fff3e6;
+    font-family: 'Be Vietnam Pro', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+    background:
+      radial-gradient(520px 380px at 50% 32%, rgba(255, 159, 208, 0.2), transparent 70%),
+      radial-gradient(420px 320px at 50% 100%, rgba(255, 217, 138, 0.12), transparent 72%),
+      linear-gradient(180deg, #070c1b 0%, #0a0f22 55%, #04060e 100%);
+  }
+  body.noel-phone #noel-rotate .nr-phone {
+    width: 54px; height: 92px; border-radius: 12px; border: 2.5px solid #ffd98a;
+    position: relative; margin-bottom: 8px; animation: nr-tilt 1.9s ease-in-out infinite;
+    box-shadow: 0 0 22px rgba(255, 159, 208, 0.35);
+  }
+  body.noel-phone #noel-rotate .nr-phone i {
+    position: absolute; left: 50%; bottom: 6px; width: 14px; height: 3px; margin-left: -7px;
+    border-radius: 3px; background: rgba(255, 217, 138, 0.8);
+  }
+  body.noel-phone #noel-rotate h2 { margin: 0; font: 700 22px/1.3 'Be Vietnam Pro', system-ui, sans-serif; letter-spacing: -0.2px; }
+  body.noel-phone #noel-rotate p { margin: 0; max-width: 300px; font-size: 13.5px; line-height: 1.55; color: rgba(244, 232, 235, 0.82); }
+  body.noel-phone #noel-rotate button {
+    margin-top: 12px; padding: 12px 22px; min-height: 46px; border: 0; border-radius: 999px;
+    background: linear-gradient(135deg, #ff9fd0, #ffd98a); color: #211018; font: 700 14px/1 'Be Vietnam Pro', system-ui, sans-serif;
+    cursor: pointer; box-shadow: 0 8px 24px rgba(255, 159, 208, 0.32);
+  }
+  @keyframes nr-tilt { 0%, 20% { transform: rotate(0deg); } 55%, 80% { transform: rotate(-90deg); } 100% { transform: rotate(0deg); } }
+}

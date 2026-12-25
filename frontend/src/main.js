@@ -150,4 +150,74 @@ async function boot() {
   }
 }
 
+
+// ===== Round 18: điện thoại — ép ngang + toàn màn hình khi vào web =====
+// Tự xin fullscreen + khoá hướng ngang ở lần chạm đầu tiên (trình duyệt bắt buộc user-gesture).
+// Overlay #noel-rotate (portrait) nhắc xoay ngang / bật toàn màn hình; iOS không lock được thì xoay tay.
+(function initMobilePhoneLandscape() {
+  const uaMobile = /Android|iPhone|iPad|iPod|Mobile|Tablet/i.test(navigator.userAgent);
+  const coarse = !!(window.matchMedia && window.matchMedia("(pointer: coarse)").matches);
+  if (!(uaMobile || coarse)) return;
+  const sw = window.screen ? window.screen.width : window.innerWidth;
+  const sh = window.screen ? window.screen.height : window.innerHeight;
+  if (Math.min(sw || innerWidth, sh || innerHeight) > 620) return; // chỉ điện thoại; tablet giữ bố cục thường
+  document.body.classList.add("noel-phone");
+  const overlay = document.createElement("div");
+  overlay.id = "noel-rotate";
+  overlay.setAttribute("role", "dialog");
+  overlay.setAttribute("aria-label", "Xoay ngang điện thoại");
+  overlay.innerHTML =
+    '<div class="nr-phone" aria-hidden="true"><i></i></div>' +
+    "<h2>Xoay ngang điện thoại</h2>" +
+    "<p>Trò chơi dùng chế độ ngang toàn màn hình. Hãy xoay ngang máy để tiếp tục.</p>" +
+    '<button type="button" id="noel-rotate-btn">Bật toàn màn hình ngang</button>';
+  document.body.appendChild(overlay);
+  const lockLandscape = () => {
+    try {
+      if (screen.orientation && typeof screen.orientation.lock === "function") {
+        const p = screen.orientation.lock("landscape");
+        if (p && typeof p.catch === "function") p.catch(() => {});
+      }
+    } catch (_) {}
+  };
+  const isFs = () => !!(document.fullscreenElement || document.webkitFullscreenElement || document.msFullscreenElement);
+  let pending = false;
+  function enterLandscapeFullscreen() {
+    try {
+      if (!isFs()) {
+        const el = document.documentElement;
+        const req = el.requestFullscreen || el.webkitRequestFullscreen || el.msRequestFullscreen;
+        if (req) {
+          let p;
+          try { p = req.call(el, { navigationUI: "hide" }); } catch (_) { p = req.call(el); }
+          if (p && typeof p.then === "function") p.then(() => lockLandscape()).catch(() => lockLandscape());
+          else lockLandscape();
+        } else lockLandscape();
+      } else lockLandscape();
+    } catch (_) { lockLandscape(); }
+  }
+  function onFirstGesture() {
+    if (pending) return;
+    pending = true;
+    enterLandscapeFullscreen();
+    setTimeout(() => { pending = false; }, 700);
+  }
+  ["pointerdown", "touchend", "click"].forEach((ev) => {
+    document.addEventListener(ev, onFirstGesture, { capture: true, passive: true });
+  });
+  const btn = overlay.querySelector("#noel-rotate-btn");
+  if (btn) {
+    btn.addEventListener("pointerdown", (e) => { e.stopPropagation(); });
+    btn.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); enterLandscapeFullscreen(); });
+  }
+  const onFsChange = () => {
+    if (isFs()) { document.body.classList.add("noel-fs"); lockLandscape(); }
+    else document.body.classList.remove("noel-fs");
+    setTimeout(() => { try { window.dispatchEvent(new Event("resize")); } catch (_) {} }, 120);
+  };
+  document.addEventListener("fullscreenchange", onFsChange);
+  document.addEventListener("webkitfullscreenchange", onFsChange);
+  window.__NOEL_MOBILE_FS__ = { enter: enterLandscapeFullscreen, lock: lockLandscape, isFs };
+})();
+
 boot();

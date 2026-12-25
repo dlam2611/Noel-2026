@@ -60,12 +60,12 @@
 // (original lines ~585-600). Camera creation stays as-is.
 // ============================================================================
       const renderer = new T.WebGLRenderer({
-        antialias: !isWeakDevice,
+        antialias: true, // Round 18: bật MSAA cả mobile để hết răng cưa (đồ họa điện thoại đỡ xấu)
         powerPreference: "high-performance"
       });
       // Round 11 (mobile): máy yếu/điện thoại cap DPR 1.25 (trước đây 1.0 → sau tier 0.82× chỉ còn ~0.8 px/CSS px,
       // nhoẹt trên màn DPR3). Với base 1.25, tier 2 (mặc định máy yếu) = 1.025 → nét ~1× CSS; tụt sâu hơn chỉ khi FPS thật thấp.
-      let currentPixelRatio = Math.min(window.devicePixelRatio || 1, isWeakDevice ? 1.25 : 1.75);
+      let currentPixelRatio = Math.min(window.devicePixelRatio || 1, isWeakDevice ? 1.5 : 1.75);
       renderer.setPixelRatio(currentPixelRatio);
       renderer.setSize(window.innerWidth, window.innerHeight);
       renderer.shadowMap.enabled = true;
@@ -4352,6 +4352,15 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ROUTE_SPEC
       let ws = null;
       let wsConnected = false;
       let serverClockOffset = 0;
+      let serverClockSynced = false, serverClockCorrections = 0;
+      // Round 19: server gửi serverNow mỗi journey_sync (250ms); độ trễ mạng dao động làm elapsed/bike nhảy → giật.
+      // Chỉ sync lần đầu hoặc khi lệch lớn (>250ms); bỏ qua dao động nhỏ.
+      function syncServerClock(serverNow) {
+        if (typeof serverNow !== "number" || !isFinite(serverNow)) return;
+        const target = serverNow - Date.now();
+        if (!serverClockSynced) { serverClockSynced = true; serverClockOffset = target; return; }
+        if (Math.abs(target - serverClockOffset) > 250) { serverClockOffset = target; serverClockCorrections++; }
+      }
       let journey = { started: false, running: false, paused: false, completed: false, elapsedMs: 0, startedAt: 0, durationMs: 60000, driverRole: null, completedAt: 0, galaxyAt: 0 };
       let serverPlayers = { male: null, female: null };
       let serverInGalaxy = { male: false, female: false };
@@ -4368,7 +4377,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ROUTE_SPEC
       function serverNowMs() { return Date.now() + serverClockOffset; }
       function journeyElapsedNow() { const j = journey; if (!j.started) return 0; let e = j.elapsedMs || 0; if (j.running && j.startedAt > 0) e += Math.max(0, serverNowMs() - j.startedAt); return Math.min(j.durationMs || 60000, Math.max(0, e)); }
       function journeyProgressNow() { return J_RAMP(journeyElapsedNow() / (journey.durationMs || 60000)); }
-      function isRidingAutoNow() { return gameStarted && activeWorld === 1 && ((mySeat === "driver" && bikeAutoDriving) || bikeState.driving); }
+      function isRidingAutoNow() { return gameStarted && activeWorld === 1 && !!mySeat && ((mySeat === "driver" && bikeAutoDriving) || bikeState.driving); }
       function currentSessionKey() {
         try { if (window.__NOEL_SHELL__ && typeof window.__NOEL_SHELL__.sessionKey === "function") return window.__NOEL_SHELL__.sessionKey(); } catch (_) {}
         try { const k = sessionStorage.getItem("noel_tab_key"); if (k) return k; } catch (_) {}
@@ -4409,7 +4418,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ROUTE_SPEC
         fetch(base + "/api/rooms/" + encodeURIComponent(code) + "/photos", { headers: { "X-Photo-Key": window.__NOEL_PHOTO_KEY__ || "" } }).then((r) => r.ok ? r.json() : null).then((d) => { if (d && d.photos) applyRoomPhotos(d.photos); }).catch(() => {});
       }
       function applyMessageState(msg) {
-        if (typeof msg.serverNow === "number") serverClockOffset = msg.serverNow - Date.now();
+        syncServerClock(msg.serverNow);
         lastSnapshot = msg;
         if (msg.journey) applyJourneyFields(msg.journey);
         if (msg.bike) applyBikeFields(msg.bike);
@@ -4523,7 +4532,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ROUTE_SPEC
       }
       function handleRoomJoined(msg) {
         const snap = msg.snapshot || msg;
-        if (typeof snap.serverNow === "number") serverClockOffset = snap.serverNow - Date.now();
+        syncServerClock(snap.serverNow);
         if (snap.room && snap.room.photoKey) window.__NOEL_PHOTO_KEY__ = snap.room.photoKey;
         lastSnapshot = snap;
         gameRoomCode = msg.code || gameRoomCode;
@@ -4596,7 +4605,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ROUTE_SPEC
               return;
             }
             if (msg.type === "session_reset") { window.__RESETTING__ = true; try { if (ws) ws.close(); } catch (e) {} setTimeout(function () { location.reload(); }, 80); return; }
-            if (msg.type === "pong") { if (typeof msg.serverNow === "number") serverClockOffset = msg.serverNow - Date.now(); return; }
+            if (msg.type === "pong") { syncServerClock(msg.serverNow); return; }
             return;
           } else if (ev.data instanceof ArrayBuffer && ev.data.byteLength === 32) {
             applyRemoteArray(new Float32Array(ev.data));
@@ -6013,20 +6022,41 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ROUTE_SPEC
       (function buildGalaxyVista() {
         const exitP = routePointAt(TUNNEL.tEnd, new T.Vector3());
         const tan = routeTangentAt(TUNNEL.tEnd, new T.Vector3());
-        const pc = document.createElement("canvas"); pc.width = 512; pc.height = 320;
+                const pc = document.createElement("canvas"); pc.width = 512; pc.height = 320;
         const pg = pc.getContext("2d");
+        // nền vũ trụ tối + sao nhỏ
         const grd = pg.createLinearGradient(0, 0, 0, 320);
-        grd.addColorStop(0, "#07040b"); grd.addColorStop(0.55, "#150a26"); grd.addColorStop(1, "#241038");
+        grd.addColorStop(0, "#04050d"); grd.addColorStop(0.55, "#0a0b1c"); grd.addColorStop(1, "#060712");
         pg.fillStyle = grd; pg.fillRect(0, 0, 512, 320);
         let sd = 1234567; const rnd = () => { sd = (sd * 1664525 + 1013904223) >>> 0; return sd / 4294967296; };
-        for (let i = 0; i < 300; i++) {
-          const x = rnd() * 512, y = rnd() * 320, r = 0.5 + rnd() * 1.7;
-          pg.fillStyle = "rgba(" + (215 + (rnd() * 40 | 0)) + "," + (175 + (rnd() * 70 | 0)) + ",255," + (0.22 + rnd() * 0.65).toFixed(2) + ")";
+        for (let i = 0; i < 220; i++) {
+          const x = rnd() * 512, y = rnd() * 320, r = 0.4 + rnd() * 1.3;
+          pg.fillStyle = "rgba(235,240,255," + (0.16 + rnd() * 0.55).toFixed(2) + ")";
           pg.beginPath(); pg.arc(x, y, r, 0, 6.2832); pg.fill();
         }
-        const rg = pg.createRadialGradient(256, 168, 4, 256, 168, 160);
-        rg.addColorStop(0, "rgba(255,196,232,0.62)"); rg.addColorStop(0.32, "rgba(255,120,202,0.34)"); rg.addColorStop(0.62, "rgba(150,90,230,0.16)"); rg.addColorStop(1, "rgba(20,10,40,0)");
-        pg.fillStyle = rg; pg.fillRect(0, 0, 512, 320);
+        // Round 19: CỔNG DỊCH CHUYỂN = VÒNG ÁNH SÁNG TRẮNG (không phải trái tim)
+        const cx = 256, cy = 166;
+        let g0 = pg.createRadialGradient(cx, cy, 10, cx, cy, 156);
+        g0.addColorStop(0, "rgba(255,255,255,0.40)"); g0.addColorStop(0.34, "rgba(226,238,255,0.22)"); g0.addColorStop(0.68, "rgba(170,205,255,0.09)"); g0.addColorStop(1, "rgba(120,160,255,0)");
+        pg.fillStyle = g0; pg.fillRect(0, 0, 512, 320);
+        pg.save(); pg.globalCompositeOperation = "lighter";
+        for (const [rad, w, al] of [[118, 28, 0.09], [118, 17, 0.17], [116, 10, 0.42], [114, 5, 0.96], [114, 2.2, 1]]) {
+          pg.beginPath(); pg.arc(cx, cy, rad, 0, 6.2832);
+          pg.strokeStyle = "rgba(" + (al > 0.85 ? "255,255,255" : "228,240,255") + "," + al + ")";
+          pg.lineWidth = w; pg.shadowColor = "rgba(255,255,255,0.95)"; pg.shadowBlur = w * 1.4; pg.stroke();
+        }
+        for (let i = 0; i < 52; i++) {
+          const a = (i / 52) * 6.2832 + rnd() * 0.05, r1 = 97 + rnd() * 7, r2 = 140 + rnd() * 20;
+          const gr = pg.createLinearGradient(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1, cx + Math.cos(a) * r2, cy + Math.sin(a) * r2);
+          gr.addColorStop(0, "rgba(255,255,255,0.82)"); gr.addColorStop(1, "rgba(190,220,255,0)");
+          pg.strokeStyle = gr; pg.lineWidth = 1.4 + rnd() * 1.8;
+          pg.beginPath(); pg.moveTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1); pg.lineTo(cx + Math.cos(a) * r2, cy + Math.sin(a) * r2); pg.stroke();
+        }
+        let gc = pg.createRadialGradient(cx, cy, 2, cx, cy, 92);
+        gc.addColorStop(0, "rgba(255,255,255,0.92)"); gc.addColorStop(0.28, "rgba(240,248,255,0.55)"); gc.addColorStop(0.7, "rgba(200,225,255,0.18)"); gc.addColorStop(1, "rgba(160,200,255,0)");
+        pg.fillStyle = gc; pg.beginPath(); pg.arc(cx, cy, 92, 0, 6.2832); pg.fill();
+        pg.restore();
+        window.__GALAXY_VISTA_VISUAL__ = "white-ring-portal";
         galaxyVistaTex = new T.CanvasTexture(pc);
         galaxyVistaTex.encoding = T.sRGBEncoding || 3001;
         const mat = new T.MeshBasicMaterial({ map: galaxyVistaTex, toneMapped: false, fog: false, depthWrite: true, transparent: false, side: T.DoubleSide });
@@ -6039,22 +6069,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ROUTE_SPEC
         world1Group.add(mesh);
         galaxyVistaMesh = mesh;
         window.__GALAXY_VISTA_READY__ = function (dataUrl) {
-          if (!dataUrl || !galaxyVistaMesh) return;
-          const img = new Image();
-          img.onload = function () {
-            try {
-              const tex = new T.CanvasTexture(img);
-              tex.encoding = T.sRGBEncoding || 3001;
-              tex.minFilter = T.LinearFilter; tex.magFilter = T.LinearFilter;
-              galaxyVistaMesh.material.map = tex;
-              galaxyVistaMesh.material.needsUpdate = true;
-              try { if (renderer.initTexture) renderer.initTexture(tex); } catch (e) {}
-              galaxyVistaTex = tex;
-              window.__GALAXY_VISTA_OK__ = true;
-            } catch (e) { window.__GALAXY_VISTA_ERR__ = String(e && e.message || e); }
-          };
-          img.onerror = function () { window.__GALAXY_VISTA_ERR__ = "img load fail"; };
-          img.src = dataUrl;
+          // Round 19: giữ nguyên VÒNG ÁNH SÁNG TRẮNG làm cổng dịch chuyển (không thay bằng ảnh chụp trái tim Thiên hà)
+          window.__GALAXY_VISTA_VISUAL__ = "white-ring-portal";
+          window.__GALAXY_VISTA_OK__ = true;
         };
       })();
 
@@ -6191,10 +6208,10 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ROUTE_SPEC
       const _pr = (f) => Math.round(_basePR * f * 1000) / 1000;
       const Q_TIERS = [
         { pr: _basePR, shadow: true, snow: _snowBase },
-        { pr: _pr(0.88), shadow: true, snow: _snowBase * 0.8 },
-        { pr: _pr(0.82), shadow: false, snow: _snowBase * 0.6 },
-        { pr: _pr(0.74), shadow: false, snow: _snowBase * 0.45 },
-        { pr: _pr(0.66), shadow: false, snow: _snowBase * 0.35 }
+        { pr: _pr(0.94), shadow: true, snow: _snowBase * 0.8 },
+        { pr: _pr(0.88), shadow: false, snow: _snowBase * 0.6 },
+        { pr: _pr(0.82), shadow: false, snow: _snowBase * 0.45 },
+        { pr: _pr(0.72), shadow: false, snow: _snowBase * 0.35 }
       ];
       let qualityTier = 0;
       let qFrames = 0, qRawSum = 0, qGood = 0, qCooldown = 0;
@@ -6340,14 +6357,15 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ROUTE_SPEC
             activeChar.position.z
           );
 
+          const seatedAutoNow = activeWorld === 1 && !!mySeat && ((mySeat === "driver" && bikeAutoDriving) || bikeState.driving);
           // Round 4: điểm neo camera = đúng nhân vật/xe (targetPos); look-ahead chỉ dời ĐIỂM NHÌN.
           // Trước đây look-ahead cộng vào targetPos làm camera chỉ còn cách xe 3,4 m (và trong hầm
           // 3,35 − 3,4 → camera vượt lên trước xe), gây giật tới/lùi ở hairpin & cửa hầm.
           let lookTX = targetPos.x, lookTY = targetPos.y, lookTZ = targetPos.z;
-          if (activeWorld === 1 && (hikeActive || (mySeat === "driver" && bikeAutoDriving) || bikeState.driving)) {
+          if (activeWorld === 1 && (hikeActive || seatedAutoNow)) {
             const lapT = hikeActive ? hikeProgress : Math.max(0, Math.min(1, bikeProgress));
             routeTangentAt(lapT, _camLookAhead);
-            const lookAhead = (mySeat === "driver" && bikeAutoDriving) || bikeState.driving ? 3.4 : 1.3;
+            const lookAhead = seatedAutoNow ? 3.4 : 1.3;
             lookTX += _camLookAhead.x * lookAhead;
             lookTZ += _camLookAhead.z * lookAhead;
             lookTY += 0.12; // ngắm hơi cao theo đường trước mặt
@@ -6365,7 +6383,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ROUTE_SPEC
 
           // Round 6: khi tự lái bỏ raycast địa hình/collider (trước đây kéo camera 0,4–0,5 m & tăng tốc 28–44 m/s
           // ở hairpin/sườn dốc → giật góc nhìn + tốn 16×(terrain+nearestRoute)/frame). Chỉ giữ sàn tuyết + khoang hầm.
-          const ridingAuto = activeWorld === 1 && ((mySeat === "driver" && bikeAutoDriving) || bikeState.driving);
+          const ridingAuto = seatedAutoNow;
           let safeCamPos;
           let camLerpRate = 15;
           let orbitRigid = false;
@@ -6460,7 +6478,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ROUTE_SPEC
         // Round 8: đèn pha ấm theo xe khi trong hầm dài (và tắt dần ngoài hầm)
         if (rideLamp) {
           let lampOn = 0, lx = 0, ly = 0, lz = 0;
-          const bikeRide = activeWorld === 1 && (mySeat === "driver" || bikeState.driving) && (bikeAutoDriving || bikeState.driving);
+          const bikeRide = activeWorld === 1 && !!mySeat && (bikeAutoDriving || bikeState.driving);
           if (bikeRide) {
             const nearTun = bikeProgress >= TUNNEL.tStart - 0.004 && bikeProgress <= TUNNEL.tEnd + 0.02;
             if (nearTun) {
@@ -6864,6 +6882,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ROUTE_SPEC
         enterGalaxy() { enterGalaxySpace("debug"); return { ok: true }; },
         galaxyVista() { return { exists: !!galaxyVistaMesh, visible: !!(galaxyVistaMesh && galaxyVistaMesh.visible), ok: !!window.__GALAXY_VISTA_OK__ }; },
         journeyState() { return { journey: { started: journey.started, running: journey.running, paused: journey.paused, completed: journey.completed, elapsedMs: journey.elapsedMs, startedAt: journey.startedAt }, progress: journeyProgressNow(), elapsed: journeyElapsedNow(), ws: wsConnected, inGalaxy: serverInGalaxy, token: sessionToken, orbit: { yaw: rideOrbitYaw, pitch: rideOrbitPitch, dist: rideOrbitDist }, resumeErr: window.__RESUME_ERR__ || null }; },
+        clockState() { return { offset: Math.round(serverClockOffset), synced: serverClockSynced, corrections: serverClockCorrections }; },
+        vistaTexture() { try { const im = galaxyVistaMesh && galaxyVistaMesh.material && galaxyVistaMesh.material.map && galaxyVistaMesh.material.map.image; return im && im.toDataURL ? im.toDataURL("image/jpeg", 0.9) : ""; } catch (_) { return ""; } },
         roomState() { return { room: gameRoomCode, roomName: gameRoomName, role: myRole, ws: wsConnected, started: gameStarted, pendingEnter: !!pendingEnter, pendingResume: !!pendingResume, photos: window.__NOEL_ROOM_PHOTOS__ ? Object.keys(window.__NOEL_ROOM_PHOTOS__) : [] }; },
         santaState() { return { sky: { x: +skySleigh.position.x.toFixed(2), y: +skySleigh.position.y.toFixed(2), z: +skySleigh.position.z.toFixed(2), frame: skySleighFrameIdx }, flyers: santaFlyers.map((sf) => ({ x: +sf.g.position.x.toFixed(2), y: +sf.g.position.y.toFixed(2), z: +sf.g.position.z.toFixed(2), legs: sf.deers.map((d) => d.legs.map((l) => +l.rotation.x.toFixed(2))) })) }; },
         setTimeScale(s) { debugTimeScale = Math.max(0.05, Math.min(400, Number(s) || 1)); return debugTimeScale; },
