@@ -2505,6 +2505,96 @@ input[type='search']::-webkit-search-cancel-button {
   margin-left: auto;
 }
 
+/* QR Modal */
+.modal--qr {
+  width: min(460px, 100%);
+}
+
+.qr-body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  text-align: center;
+}
+
+.qr-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 16px;
+  border-radius: 20px;
+  background: #ffffff;
+  color: #181028;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.42), 0 0 0 1px rgba(255, 255, 255, 0.14);
+}
+
+.qr-canvas {
+  display: block;
+  width: 240px;
+  height: 240px;
+  border-radius: 8px;
+  image-rendering: pixelated;
+}
+
+.qr-caption {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-family: var(--font-sans);
+}
+
+.qr-caption strong {
+  font-size: 14px;
+  font-weight: 700;
+  color: #1b1130;
+}
+
+.qr-caption span {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #7c3aed;
+}
+
+.qr-hint {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--ink-soft);
+  max-width: 38ch;
+}
+
+.qr-url-box {
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: rgba(7, 8, 22, 0.55);
+  color: var(--ink-soft);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  line-height: 1.45;
+  word-break: break-all;
+  text-align: left;
+  user-select: all;
+}
+
+.qr-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  width: 100%;
+}
+
+.qr-actions .btn {
+  flex: 1 1 140px;
+}
+
 /* ============================== RESPONSIVE ================================ */
 
 @media (max-width: 900px) {

@@ -40,6 +40,8 @@ const ICONS = {
     '<path d="M3 3l18 18"/><path d="M8.5 5.6A5.2 5.2 0 0 1 17.2 8a4 4 0 0 1 3.3 5.7"/><path d="M17.4 17.5H7a4 4 0 0 1-3.6-5.7"/>',
   dice:
     '<rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="8.3" cy="8.3" r="1" fill="currentColor"/><circle cx="15.7" cy="15.7" r="1" fill="currentColor"/><circle cx="12" cy="12" r="1" fill="currentColor"/>',
+  qr: '<rect x="3" y="3" width="7" height="7" rx="1.2"/><rect x="14" y="3" width="7" height="7" rx="1.2"/><rect x="3" y="14" width="7" height="7" rx="1.2"/><path d="M14 14h3v3h-3zM19 14v3M14 19h7M19 19v2"/>',
+  download: '<path d="M12 3v12m0 0l-4.5-4.5M12 15l4.5-4.5M4 19h16"/>',
 };
 
 export function icon(name, cls = '') {

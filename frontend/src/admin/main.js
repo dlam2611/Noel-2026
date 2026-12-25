@@ -7,6 +7,7 @@
 
 import { API, ApiError, api, readSession, loadSession, saveSession, clearSession } from './api.js';
 import { icon } from './icons.js';
+import QRCode from 'qrcode';
 import {
   defaultPhotoUrls,
   compressImageToJpegDataUrl,
@@ -670,6 +671,7 @@ function roomCard(room) {
 
       <div class="room-actions">
         <button type="button" class="btn btn-accent btn-sm" data-action="detail" data-code="${codeAttr}" data-focus="detail:${codeAttr}">${icon('photo')}<span>Ảnh Thiên hà</span></button>
+        <button type="button" class="btn btn-ghost btn-sm" data-action="qr" data-code="${codeAttr}" data-focus="qr:${codeAttr}">${icon('qr')}<span>Xuất QR</span></button>
         <button type="button" class="btn btn-ghost btn-sm" data-action="edit" data-code="${codeAttr}" data-focus="edit:${codeAttr}">${icon('edit')}<span>Sửa</span></button>
         <button type="button" class="btn btn-ghost btn-sm" data-action="toggle-status" data-code="${codeAttr}" data-focus="status:${codeAttr}" ${statusPending ? 'disabled' : ''}>${
           statusPending ? '<span class="spinner" aria-hidden="true"></span>' : icon(open ? 'lock' : 'unlock')
@@ -1221,6 +1223,7 @@ function detailMarkup(room, fresh) {
       </div>
       <footer class="detail-foot">
         <span class="detail-foot-note">Ảnh vuông ${IMAGE_SIZE}×${IMAGE_SIZE} JPEG · tối đa 1,5 MB mỗi ảnh · mặc định ${SLOT_COUNT} vị trí, thêm không giới hạn</span>
+        <button type="button" class="btn btn-ghost" data-detail-qr>${icon('qr')}<span>Xuất QR</span></button>
         <button type="button" class="btn btn-primary" data-close>Xong</button>
       </footer>
     </section>`;
@@ -1275,7 +1278,14 @@ function openRoomDetail(code, { fresh = false } = {}) {
   const addInput = $('#photo-add-input', el);
   const passEl = $('[data-detail-pass]', el);
   const passToggle = $('[data-detail-eye]', el);
+  const detailQrBtn = $('[data-detail-qr]', el);
   $$('[data-close]', el).forEach((b) => b.addEventListener('click', () => entry.dismiss()));
+  if (detailQrBtn) {
+    detailQrBtn.addEventListener('click', () => {
+      entry.close('qr');
+      openQrModal(roomRef.code);
+    });
+  }
 
   /* --- mã / mật khẩu --- */
   function renderPass() {
@@ -1666,6 +1676,147 @@ function openRoomDetail(code, { fresh = false } = {}) {
   loadPhotos();
 }
 
+/* ================================ xuất QR phòng ================================ */
+
+function buildRoomQrUrl(code, qrToken) {
+  const u = new URL('/', location.href);
+  u.searchParams.set('room', String(code || '').toUpperCase());
+  u.searchParams.set('qr', String(qrToken || ''));
+  try {
+    const apiParam = new URLSearchParams(location.search).get('api');
+    if (apiParam && /^https?:\/\//i.test(apiParam)) u.searchParams.set('api', apiParam.trim());
+  } catch {
+    /* ignore */
+  }
+  return u.toString();
+}
+
+async function openQrModal(code) {
+  if (state.view !== 'dashboard' || overlayStack.length) return;
+  let room = state.rooms.find((r) => r.code === code) || null;
+  if (!room) {
+    toast('error', 'Không tìm thấy phòng — danh sách có thể vừa thay đổi.');
+    refreshAll();
+    return;
+  }
+  let qrToken = room.qrToken || '';
+  if (!qrToken) {
+    try {
+      const res = await api.getQr(code);
+      if (res && res.qrToken) {
+        qrToken = res.qrToken;
+        room.qrToken = qrToken;
+      }
+    } catch (err) {
+      reportError(err, `Không lấy được mã QR cho phòng ${code}`);
+      return;
+    }
+  }
+  if (!qrToken) {
+    toast('error', 'Backend chưa hỗ trợ token QR. Hãy cập nhật backend trước.');
+    return;
+  }
+
+  const qrUrl = buildRoomQrUrl(room.code, qrToken);
+  const roomName = room.name || 'Phòng Noel';
+  const entry = showOverlay({
+    className: 'overlay--center',
+    html: `
+      <section class="modal modal--qr" role="dialog" aria-modal="true" aria-labelledby="qr-title">
+        <header class="modal-head">
+          <div>
+            <p class="eyebrow">${esc(roomName)}</p>
+            <h2 id="qr-title" class="modal-title">Mã QR vào phòng <span class="code-text">${esc(room.code)}</span></h2>
+          </div>
+          <button type="button" class="icon-btn" data-close aria-label="Đóng">${icon('close')}</button>
+        </header>
+        <div class="qr-body">
+          <div class="qr-card">
+            <canvas class="qr-canvas" id="qr-canvas" width="240" height="240" aria-label="Mã QR phòng ${esc(room.code)}"></canvas>
+            <div class="qr-caption">
+              <strong>${esc(roomName)}</strong>
+              <span>PHÒNG ${esc(room.code)}</span>
+            </div>
+          </div>
+          <p class="qr-hint">Quét mã QR này bằng camera điện thoại để vào thẳng phòng mà <b>không cần nhập mã phòng hay mật khẩu</b>.</p>
+          <div class="qr-url-box" title="Link vào thẳng phòng">${esc(qrUrl)}</div>
+          <div class="qr-actions">
+            <button type="button" class="btn btn-primary" id="qr-download">${icon('download')}<span>Tải ảnh QR</span></button>
+            <button type="button" class="btn btn-ghost" id="qr-copy">${icon('copy')}<span>Sao chép link</span></button>
+          </div>
+        </div>
+        <footer class="modal-actions">
+          <button type="button" class="btn btn-ghost" data-close>Đóng</button>
+        </footer>
+      </section>`,
+    onClose: () => {},
+  });
+  if (!entry) return;
+  entry.dismiss = () => entry.close();
+
+  const el = entry.el;
+  const canvas = $('#qr-canvas', el);
+  const dlBtn = $('#qr-download', el);
+  const copyBtn = $('#qr-copy', el);
+  $$('[data-close]', el).forEach((b) => b.addEventListener('click', () => entry.dismiss()));
+
+  if (canvas) {
+    try {
+      await QRCode.toCanvas(canvas, qrUrl, {
+        width: 240,
+        margin: 2,
+        errorCorrectionLevel: 'M',
+        color: { dark: '#140b24', light: '#ffffff' },
+      });
+    } catch {
+      toast('error', 'Không tạo được hình mã QR.');
+    }
+  }
+
+  if (copyBtn) {
+    copyBtn.addEventListener('click', () => copyText(qrUrl, 'link vào phòng'));
+  }
+
+  if (dlBtn) {
+    dlBtn.addEventListener('click', async () => {
+      try {
+        const hiQr = document.createElement('canvas');
+        await QRCode.toCanvas(hiQr, qrUrl, {
+          width: 640,
+          margin: 3,
+          errorCorrectionLevel: 'M',
+          color: { dark: '#140b24', light: '#ffffff' },
+        });
+        const card = document.createElement('canvas');
+        card.width = 720;
+        card.height = 820;
+        const ctx = card.getContext('2d');
+        if (!ctx) return;
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, card.width, card.height);
+        ctx.drawImage(hiQr, 40, 32, 640, 640);
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#181028';
+        ctx.font = 'bold 30px system-ui, -apple-system, sans-serif';
+        ctx.fillText(roomName, 360, 718);
+        ctx.fillStyle = '#6d28d9';
+        ctx.font = 'bold 26px monospace';
+        ctx.fillText(`PHÒNG ${room.code}`, 360, 760);
+        ctx.fillStyle = '#6b7280';
+        ctx.font = '20px system-ui, -apple-system, sans-serif';
+        ctx.fillText('Quét QR để vào thẳng phòng', 360, 796);
+        const a = document.createElement('a');
+        a.download = `qr-phong-${room.code}.png`;
+        a.href = card.toDataURL('image/png');
+        a.click();
+        toast('success', `Đã tải ảnh QR phòng ${room.code}.`);
+      } catch {
+        toast('error', 'Không tải được ảnh QR.');
+      }
+    });
+  }
+}
+
 /* =========================== thao tác trên phòng =========================== */
 
 function markOffline() {
@@ -1838,6 +1989,9 @@ async function handleRoomsClick(e) {
       break;
     case 'detail':
       if (room) openRoomDetail(code);
+      break;
+    case 'qr':
+      if (room) openQrModal(code);
       break;
     case 'edit':
       if (room) openEditModal(code);

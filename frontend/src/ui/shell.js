@@ -26,6 +26,7 @@ const REASON_TEXT = {
   room_closed: "Phòng này đã đóng. Hãy liên hệ người tổ chức để nhận phòng khác.",
   room_full: "Phòng đã đủ 2 người chơi. Vui lòng quay lại sau hoặc dùng phòng khác.",
   role_taken: "Nhân vật vừa được người khác chọn. Hãy chọn nhân vật khác.",
+  invalid_qr: "Mã QR không hợp lệ hoặc đã thay đổi. Vui lòng xin lại mã QR mới.",
   session_expired: "Phiên chơi không còn hiệu lực. Vui lòng nhập lại mã phòng.",
   kicked: "Bạn đã được đưa ra khỏi phòng.",
   network: "Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại."
@@ -382,6 +383,8 @@ export function initShell() {
         const nm = state.room.name ? state.room.name + " · " : "";
         roleCodeEl.textContent = "Phòng " + nm + state.room.code;
       }
+      document.body.classList.add("room-flow");
+      root.hidden = false;
       entryView.hidden = true;
       roleView.hidden = false;
       clearRoleError();
@@ -405,6 +408,14 @@ export function initShell() {
       const wasBooting = document.documentElement.classList.contains("booting");
       saveSession(code, msg && msg.role);
       takeNotice();
+      try {
+        const u = new URL(location.href);
+        if (u.searchParams.has("room") || u.searchParams.has("qr")) {
+          u.searchParams.delete("room");
+          u.searchParams.delete("qr");
+          history.replaceState(null, "", u.pathname + (u.search ? u.search : "") + u.hash);
+        }
+      } catch (_) {}
       hideRoot();
       document.body.classList.remove("room-flow");
       const L = loader();
@@ -469,6 +480,15 @@ export function initShell() {
       document.body.classList.add("room-flow");
       loader().set(97, "Đang khôi phục phiên chơi…");
     },
+    beginQrJoin(code) {
+      state.resuming = true;
+      state.busy = false;
+      state.pendingCode = code;
+      state.view = "qr";
+      document.documentElement.classList.add("booting");
+      document.body.classList.add("room-flow");
+      loader().set(94, "Đang vào phòng qua mã QR…");
+    },
     // loader vừa hoàn tất (fresh boot, không có session) → hiện trang nhập phòng
     onBootFinished() {
       if (getSession()) return;
@@ -483,6 +503,7 @@ export function initShell() {
       loader().finish(() => { showEntry({ notice: "Không kết nối được máy chủ để khôi phục phiên chơi. Hãy nhập lại mã phòng.", warn: true }); });
     },
     showRoomEntry(opts) { showEntry(opts || {}); },
+    clearSession() { clearSession(); },
     hide() { hideRoot(); document.body.classList.remove("room-flow"); },
     constants: { KEY_TAB, KEY_ROOM, KEY_NOTICE, REASON_TEXT }
   };

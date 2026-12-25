@@ -144,9 +144,44 @@ window.__NOEL_ROOM_BOOTSTRAP__ = {
   }
 };
 
+function readQrJoinParams() {
+  try {
+    const sp = new URLSearchParams(location.search);
+    const code = String(sp.get("room") || "").trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
+    const qrToken = String(sp.get("qr") || "").trim();
+    if (code.length >= 4 && qrToken) return { code, qrToken };
+  } catch (_) {}
+  return null;
+}
+
+async function bootQrJoin({ code, qrToken }) {
+  L.show("Đang tải thế giới tuyết…", 20);
+  await loadGame(false);
+  const ctrl = window.__NOEL_GAME_CTRL__;
+  if (!ctrl || typeof ctrl.enterRoom !== "function") {
+    Shell.hide();
+    Shell.showRoomEntry({ notice: "Không khởi động được thế giới. Hãy thử lại.", warn: true });
+    return;
+  }
+  Shell.beginQrJoin(code);
+  try { ctrl.enterRoom(code, "", qrToken); }
+  catch (_) { Shell.resumeTimeout(); return; }
+  setTimeout(() => {
+    const st = Shell.state();
+    if (st.resuming && st.view === "qr") Shell.resumeTimeout();
+  }, 12000);
+}
+
 async function boot() {
   try {
+    const qrJoin = readQrJoinParams();
     const sess = Shell.getSession();
+    if (qrJoin) {
+      if (sess && sess.code === qrJoin.code) { await bootSession(sess); return; }
+      if (sess && typeof Shell.clearSession === "function") Shell.clearSession();
+      await bootQrJoin(qrJoin);
+      return;
+    }
     if (sess) { await bootSession(sess); return; }
     await bootFresh();
   } catch (e) {

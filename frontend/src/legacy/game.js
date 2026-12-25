@@ -4515,7 +4515,11 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ROUTE_SPEC
       function sendRoomEnterNow() {
         if (!pendingEnter || !ws || ws.readyState !== WebSocket.OPEN) return false;
         const p = pendingEnter; pendingEnter = null;
-        try { ws.send(JSON.stringify({ type: "room_enter", code: p.code, password: p.password, sessionKey: currentSessionKey(), browser: browserInfo() })); } catch (_) { pendingEnter = p; return false; }
+        try {
+          const payload = { type: "room_enter", code: p.code, password: p.password, sessionKey: currentSessionKey(), browser: browserInfo() };
+          if (p.qrToken) payload.qrToken = p.qrToken;
+          ws.send(JSON.stringify(payload));
+        } catch (_) { pendingEnter = p; return false; }
         return true;
       }
       function sendRoomResumeNow() {
@@ -4620,8 +4624,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ROUTE_SPEC
       }
 
       window.__NOEL_GAME_CTRL__ = {
-        enterRoom(code, password) {
-          pendingEnter = { code: String(code || "").toUpperCase(), password: String(password || "") };
+        enterRoom(code, password, qrToken) {
+          pendingEnter = { code: String(code || "").toUpperCase(), password: String(password || ""), qrToken: String(qrToken || "") };
           pendingResume = null; pendingChoose = null;
           ensureSocket();
           if (ws && ws.readyState === WebSocket.OPEN) sendRoomEnterNow();

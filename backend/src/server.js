@@ -152,6 +152,12 @@ function decryptedPhotos(room) {
 function photoAccessKey(code) {
   return crypto.createHmac("sha256", PHOTO_PASSWORD).update("noel-photo-access:" + normalizeCode(code)).digest("hex");
 }
+function roomQrToken(room) {
+  return crypto.createHmac("sha256", PHOTO_PASSWORD)
+    .update("noel-room-qr:" + normalizeCode(room.code) + ":" + String(room.password || ""))
+    .digest("hex")
+    .slice(0, 24);
+}
 function encryptLegacyPhotos() {
   let n = 0;
   for (const room of Object.values(state.rooms)) {
@@ -566,6 +572,7 @@ function roomSummary(room, now) {
     code: room.code, name: room.name, status: room.status,
     createdAt: room.createdAt || 0, updatedAt: room.updatedAt || 0,
     password: room.password,
+    qrToken: roomQrToken(room),
     onlineCount: players.filter((p) => p.online).length,
     playerCount: players.length,
     journey: {
@@ -793,8 +800,14 @@ function handleRoomEnter(client, msg, now) {
     return;
   }
   const pw = typeof msg.password === "string" ? msg.password : (typeof msg.password === "number" ? String(msg.password) : "");
-  if (pw !== room.password) {
-    send(client, { type: "room_error", reason: "wrong_password", message: "Mật khẩu phòng không đúng." });
+  const qrTok = typeof msg.qrToken === "string" ? msg.qrToken.trim() : "";
+  const qrOk = !!(qrTok && safeEqual(qrTok, roomQrToken(room)));
+  if (!qrOk && pw !== room.password) {
+    send(client, {
+      type: "room_error",
+      reason: qrTok ? "invalid_qr" : "wrong_password",
+      message: qrTok ? "Mã QR không hợp lệ hoặc đã thay đổi. Vui lòng xin lại mã QR mới." : "Mật khẩu phòng không đúng."
+    });
     return;
   }
   // sessionKey: body -> handshake query -> generated
@@ -1404,6 +1417,12 @@ app.get("/api/admin/rooms/:code", { preHandler: requireAdmin }, async (req, repl
   const room = getRoom(req.params.code);
   if (!room) return reply.code(404).send({ error: "not_found", message: "Không tìm thấy phòng." });
   return { room: roomSummary(room, Date.now()) };
+});
+
+app.get("/api/admin/rooms/:code/qr", { preHandler: requireAdmin }, async (req, reply) => {
+  const room = getRoom(req.params.code);
+  if (!room) return reply.code(404).send({ error: "not_found", message: "Không tìm thấy phòng." });
+  return { code: room.code, name: room.name, status: room.status, qrToken: roomQrToken(room) };
 });
 
 app.patch("/api/admin/rooms/:code", { preHandler: requireAdmin }, async (req, reply) => {
