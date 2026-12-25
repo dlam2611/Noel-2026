@@ -4238,6 +4238,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ROUTE_SPEC
 
       let camYaw = 0;
       let rideOrbitYaw = 0, rideOrbitPitch = 0, rideOrbitDist = 6.8;
+      let autoRailT = 0; // Round 20: thời gian bám rail khi tự lái (sau 0.3s → camera rigid, hết rung do dt)
       let rideOrbitYawT = 0, rideOrbitPitchT = 0, rideOrbitDistT = 6.8;
       let rideBaseYaw = null, rideOrbitFloorY = null, rideOrbitBlend = 0, rideOrbitWasOn = false;
       let camPitch = 0.27;
@@ -5897,16 +5898,19 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ROUTE_SPEC
           ctx.restore();
         }
       }
+      let hudLiveT = 0;
       function updateJourneyHud(dt, t) {
         // Minimap chỉ hiện khi đang ngồi trên xe ở thế giới 1 (body.bike-map).
         const onBike = !!gameStarted && activeWorld === 1 && !!mySeat;
         if (document.body.classList.contains("bike-map") !== onBike) document.body.classList.toggle("bike-map", onBike);
         // Trên bộ HUD + minimap đều ẩn → bỏ luôn cập nhật DOM/canvas mỗi frame (đỡ giật, đỡ GC)
-        if (!onBike) return;
+        if (!onBike) { hudLiveT = 0; return; }
         const progress = Math.max(0, Math.min(1, bikeProgress));
         journeyProgress = progress;
         journeyStageIndex = routeStageIndex(progress);
-        drawMinimapLive(progress, t);
+        // Round 20: vẽ lại minimap ~16Hz thay vì mỗi frame → giảm CPU/GC khi tự lái
+        hudLiveT += dt;
+        if (hudLiveT >= 0.06) { hudLiveT = 0; drawMinimapLive(progress, t); }
       }
 
       // =========================================================================
@@ -6022,44 +6026,53 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ROUTE_SPEC
       (function buildGalaxyVista() {
         const exitP = routePointAt(TUNNEL.tEnd, new T.Vector3());
         const tan = routeTangentAt(TUNNEL.tEnd, new T.Vector3());
-                const pc = document.createElement("canvas"); pc.width = 512; pc.height = 320;
+                        const pc = document.createElement("canvas"); pc.width = 512; pc.height = 320;
         const pg = pc.getContext("2d");
-        // nền vũ trụ tối + sao nhỏ
-        const grd = pg.createLinearGradient(0, 0, 0, 320);
-        grd.addColorStop(0, "#04050d"); grd.addColorStop(0.55, "#0a0b1c"); grd.addColorStop(1, "#060712");
-        pg.fillStyle = grd; pg.fillRect(0, 0, 512, 320);
+        pg.clearRect(0, 0, 512, 320);
         let sd = 1234567; const rnd = () => { sd = (sd * 1664525 + 1013904223) >>> 0; return sd / 4294967296; };
-        for (let i = 0; i < 220; i++) {
-          const x = rnd() * 512, y = rnd() * 320, r = 0.4 + rnd() * 1.3;
-          pg.fillStyle = "rgba(235,240,255," + (0.16 + rnd() * 0.55).toFixed(2) + ")";
-          pg.beginPath(); pg.arc(x, y, r, 0, 6.2832); pg.fill();
-        }
-        // Round 19: CỔNG DỊCH CHUYỂN = VÒNG ÁNH SÁNG TRẮNG (không phải trái tim)
+        // Round 20: cổng dịch chuyển = vòng ánh sáng trắng-bạc/cyan mềm, nền trong suốt (additive) → sáng & tự nhiên
         const cx = 256, cy = 166;
-        let g0 = pg.createRadialGradient(cx, cy, 10, cx, cy, 156);
-        g0.addColorStop(0, "rgba(255,255,255,0.40)"); g0.addColorStop(0.34, "rgba(226,238,255,0.22)"); g0.addColorStop(0.68, "rgba(170,205,255,0.09)"); g0.addColorStop(1, "rgba(120,160,255,0)");
+        let g0 = pg.createRadialGradient(cx, cy, 12, cx, cy, 172);
+        g0.addColorStop(0, "rgba(240,248,255,0.16)"); g0.addColorStop(0.34, "rgba(200,228,255,0.10)"); g0.addColorStop(0.62, "rgba(160,200,255,0.055)"); g0.addColorStop(0.86, "rgba(140,180,255,0.015)"); g0.addColorStop(1, "rgba(120,160,255,0)");
         pg.fillStyle = g0; pg.fillRect(0, 0, 512, 320);
         pg.save(); pg.globalCompositeOperation = "lighter";
-        for (const [rad, w, al] of [[118, 28, 0.09], [118, 17, 0.17], [116, 10, 0.42], [114, 5, 0.96], [114, 2.2, 1]]) {
+        const ringGlow = (rad, width, alpha, blur, rgb) => {
           pg.beginPath(); pg.arc(cx, cy, rad, 0, 6.2832);
-          pg.strokeStyle = "rgba(" + (al > 0.85 ? "255,255,255" : "228,240,255") + "," + al + ")";
-          pg.lineWidth = w; pg.shadowColor = "rgba(255,255,255,0.95)"; pg.shadowBlur = w * 1.4; pg.stroke();
-        }
-        for (let i = 0; i < 52; i++) {
-          const a = (i / 52) * 6.2832 + rnd() * 0.05, r1 = 97 + rnd() * 7, r2 = 140 + rnd() * 20;
+          pg.strokeStyle = "rgba(" + rgb + "," + alpha + ")";
+          pg.lineWidth = width; pg.shadowColor = "rgba(" + rgb + "," + Math.min(1, alpha * 1.35) + ")"; pg.shadowBlur = blur; pg.stroke();
+        };
+        ringGlow(112, 46, 0.11, 46, "205,232,255");
+        ringGlow(112, 30, 0.14, 32, "215,236,255");
+        ringGlow(112, 22, 0.16, 24, "220,238,255");
+        ringGlow(112, 11, 0.42, 13, "255,255,255");
+        ringGlow(112, 5, 0.95, 11, "255,255,255");
+        ringGlow(112, 1.8, 1, 6, "255,255,255");
+        // viền màu sáng tự nhiên: cyan mảnh phía trong, hồng phấn phía ngoài
+        ringGlow(103, 2.2, 0.30, 9, "170,225,255");
+        ringGlow(123, 2.0, 0.26, 9, "255,190,235");
+        // tia sáng ngắn mềm toả ra ngoài
+        for (let i = 0; i < 30; i++) {
+          const a = (i / 30) * 6.2832 + rnd() * 0.10, r1 = 117 + rnd() * 4, r2 = 126 + rnd() * 14;
           const gr = pg.createLinearGradient(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1, cx + Math.cos(a) * r2, cy + Math.sin(a) * r2);
-          gr.addColorStop(0, "rgba(255,255,255,0.82)"); gr.addColorStop(1, "rgba(190,220,255,0)");
-          pg.strokeStyle = gr; pg.lineWidth = 1.4 + rnd() * 1.8;
+          gr.addColorStop(0, "rgba(255,255,255,0.34)"); gr.addColorStop(0.5, "rgba(215,235,255,0.10)"); gr.addColorStop(1, "rgba(190,220,255,0)");
+          pg.strokeStyle = gr; pg.lineWidth = 0.9 + rnd() * 1.2;
           pg.beginPath(); pg.moveTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1); pg.lineTo(cx + Math.cos(a) * r2, cy + Math.sin(a) * r2); pg.stroke();
         }
-        let gc = pg.createRadialGradient(cx, cy, 2, cx, cy, 92);
-        gc.addColorStop(0, "rgba(255,255,255,0.92)"); gc.addColorStop(0.28, "rgba(240,248,255,0.55)"); gc.addColorStop(0.7, "rgba(200,225,255,0.18)"); gc.addColorStop(1, "rgba(160,200,255,0)");
-        pg.fillStyle = gc; pg.beginPath(); pg.arc(cx, cy, 92, 0, 6.2832); pg.fill();
+        // đốm sáng nhỏ quanh vòng
+        for (let i = 0; i < 60; i++) {
+          const a = rnd() * 6.2832, rr = 104 + rnd() * 18, x = cx + Math.cos(a) * rr, y = cy + Math.sin(a) * rr, sr = 0.6 + rnd() * 1.7;
+          pg.fillStyle = "rgba(255,255,255," + (0.25 + rnd() * 0.6).toFixed(2) + ")";
+          pg.shadowColor = "rgba(255,255,255,0.9)"; pg.shadowBlur = 5; pg.beginPath(); pg.arc(x, y, sr, 0, 6.2832); pg.fill();
+        }
+        // lõi sáng dịu bên trong vòng (rất nhẹ, không hình tim)
+        let gc = pg.createRadialGradient(cx, cy, 2, cx, cy, 96);
+        gc.addColorStop(0, "rgba(255,255,255,0.34)"); gc.addColorStop(0.34, "rgba(236,246,255,0.17)"); gc.addColorStop(0.72, "rgba(200,225,255,0.05)"); gc.addColorStop(1, "rgba(160,200,255,0)");
+        pg.fillStyle = gc; pg.beginPath(); pg.arc(cx, cy, 96, 0, 6.2832); pg.fill();
         pg.restore();
-        window.__GALAXY_VISTA_VISUAL__ = "white-ring-portal";
+        window.__GALAXY_VISTA_VISUAL__ = "white-ring-portal-natural";
         galaxyVistaTex = new T.CanvasTexture(pc);
         galaxyVistaTex.encoding = T.sRGBEncoding || 3001;
-        const mat = new T.MeshBasicMaterial({ map: galaxyVistaTex, toneMapped: false, fog: false, depthWrite: true, transparent: false, side: T.DoubleSide });
+        const mat = new T.MeshBasicMaterial({ map: galaxyVistaTex, toneMapped: false, fog: false, depthWrite: false, transparent: true, opacity: 0.96, blending: T.AdditiveBlending, side: T.DoubleSide });
         const mesh = new T.Mesh(new T.PlaneGeometry(16, 12), mat);
         mesh.position.set(exitP.x + tan.x * 1.7, exitP.y + 2.75, exitP.z + tan.z * 1.7);
         mesh.lookAt(exitP.x, exitP.y + 2.75, exitP.z);
@@ -6070,7 +6083,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ROUTE_SPEC
         galaxyVistaMesh = mesh;
         window.__GALAXY_VISTA_READY__ = function (dataUrl) {
           // Round 19: giữ nguyên VÒNG ÁNH SÁNG TRẮNG làm cổng dịch chuyển (không thay bằng ảnh chụp trái tim Thiên hà)
-          window.__GALAXY_VISTA_VISUAL__ = "white-ring-portal";
+          window.__GALAXY_VISTA_VISUAL__ = "white-ring-portal-natural";
           window.__GALAXY_VISTA_OK__ = true;
         };
       })();
@@ -6442,6 +6455,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ROUTE_SPEC
               camLerpRate = 16;
               rideOrbitWasOn = true;
               orbitRigid = true;
+              autoRailT = 0;
             } else {
               rideOrbitWasOn = false; rideOrbitBlend = 0; rideOrbitFloorY = null; rideBaseYaw = baseTarget;
               const BACK = 6.8;
@@ -6453,9 +6467,12 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ROUTE_SPEC
               const _hdxz = Math.hypot(safeCamPos.x - targetPos.x, safeCamPos.z - targetPos.z);
               camPitch = targetCamPitch = Math.atan2(safeCamPos.y - targetPos.y, Math.max(0.2, _hdxz));
               camDist = targetCamDist = Math.hypot(_hdxz, safeCamPos.y - targetPos.y);
-              camLerpRate = 26;
+              autoRailT += dt;
+              if (autoRailT >= 0.30) { camLerpRate = 0; orbitRigid = true; }
+              else camLerpRate = 48;
             }
           } else {
+            autoRailT = 0;
             safeCamPos = constrainCameraPosition(targetPos, desiredCamPos);
           }
           if (orbitRigid) {
@@ -6883,6 +6900,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ROUTE_SPEC
         galaxyVista() { return { exists: !!galaxyVistaMesh, visible: !!(galaxyVistaMesh && galaxyVistaMesh.visible), ok: !!window.__GALAXY_VISTA_OK__ }; },
         journeyState() { return { journey: { started: journey.started, running: journey.running, paused: journey.paused, completed: journey.completed, elapsedMs: journey.elapsedMs, startedAt: journey.startedAt }, progress: journeyProgressNow(), elapsed: journeyElapsedNow(), ws: wsConnected, inGalaxy: serverInGalaxy, token: sessionToken, orbit: { yaw: rideOrbitYaw, pitch: rideOrbitPitch, dist: rideOrbitDist }, resumeErr: window.__RESUME_ERR__ || null }; },
         clockState() { return { offset: Math.round(serverClockOffset), synced: serverClockSynced, corrections: serverClockCorrections }; },
+        vistaState() { const m = galaxyVistaMesh; if (!m) return null; const p = m.position; const n = new T.Vector3(0, 0, 1).applyQuaternion(m.quaternion); return { pos: [p.x, p.y, p.z], normal: [n.x, n.y, n.z], visual: window.__GALAXY_VISTA_VISUAL__ || "", transparent: !!m.material.transparent, blending: m.material.blending, opacity: m.material.opacity }; },
         vistaTexture() { try { const im = galaxyVistaMesh && galaxyVistaMesh.material && galaxyVistaMesh.material.map && galaxyVistaMesh.material.map.image; return im && im.toDataURL ? im.toDataURL("image/jpeg", 0.9) : ""; } catch (_) { return ""; } },
         roomState() { return { room: gameRoomCode, roomName: gameRoomName, role: myRole, ws: wsConnected, started: gameStarted, pendingEnter: !!pendingEnter, pendingResume: !!pendingResume, photos: window.__NOEL_ROOM_PHOTOS__ ? Object.keys(window.__NOEL_ROOM_PHOTOS__) : [] }; },
         santaState() { return { sky: { x: +skySleigh.position.x.toFixed(2), y: +skySleigh.position.y.toFixed(2), z: +skySleigh.position.z.toFixed(2), frame: skySleighFrameIdx }, flyers: santaFlyers.map((sf) => ({ x: +sf.g.position.x.toFixed(2), y: +sf.g.position.y.toFixed(2), z: +sf.g.position.z.toFixed(2), legs: sf.deers.map((d) => d.legs.map((l) => +l.rotation.x.toFixed(2))) })) }; },

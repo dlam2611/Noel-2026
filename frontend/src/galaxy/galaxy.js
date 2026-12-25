@@ -85,7 +85,8 @@ function photoMaterial(t){
  const u={map:{value:t},opacity:{value:0},color:{value:new THREE.Color(0xf5f5f5)},uSize:{value:3.0},uScale:{value:ren.domElement.height*.5},uMax:{value:(GX_WEAK?100:140)*DPR}};
  const m=new THREE.ShaderMaterial({uniforms:u,transparent:true,depthWrite:true,
   vertexShader:'uniform float uSize;uniform float uScale;uniform float uMax;varying float vZ;void main(){vec4 mv=modelViewMatrix*vec4(position,1.0);vZ=-mv.z;gl_PointSize=min(uSize*uScale/max(vZ,.5),uMax);gl_Position=projectionMatrix*mv;}',
-  fragmentShader:'uniform sampler2D map;uniform float opacity;uniform vec3 color;varying float vZ;void main(){vec4 c=texture2D(map,vec2(gl_PointCoord.x,1.0-gl_PointCoord.y));gl_FragColor=vec4(c.rgb*color,c.a*opacity);}'});
+  fragmentShader:'uniform sampler2D map;uniform float opacity;uniform vec3 color;varying float vZ;void main(){vec2 pg=gl_PointCoord;vec4 c=texture2D(map,vec2(pg.x,1.0-pg.y));float d=min(min(pg.x,1.0-pg.x),min(pg.y,1.0-pg.y));float rim=smoothstep(.062,0.0,d);float glow=smoothstep(.18,.02,d)*.26;vec3 col=c.rgb*color+vec3(1.0,.95,.99)*glow;col=mix(col,vec3(1.0,.985,1.0),rim*.9);float a=max(c.a,rim);gl_FragColor=vec4(col,a*opacity);}'
+  });
  Object.defineProperty(m,'map',{get(){return u.map.value},set(v){u.map.value=v}});
  return m;
 }
@@ -155,10 +156,11 @@ const heartSpark=heartLayer(Math.round(2200*HKG),.12,.36,.50,(y,c)=>{const q=cla
 const heartLayers=[heartPink,heartFill,heartRim,heartSpark];
 heartLayers.forEach(l=>{l.renderOrder=4});
 // dây quấn vàng, hội tụ từ các chấm trắng cùng thời điểm với tim
-const ring=new THREE.Group(),lg=new THREE.TorusGeometry(.085,.02,8,20),lm=new THREE.MeshPhongMaterial({color:0xffffff,emissive:0x9a9ab8,shininess:170,transparent:true,opacity:0});
+const ring=new THREE.Group(),lg=new THREE.TorusGeometry(.085,.02,8,20),lm=new THREE.MeshPhongMaterial({color:0xffffff,emissive:0x9a9ab8,shininess:170,transparent:true,opacity:0,depthWrite:false});
 for(let i=0;i<114;i++){const a=i/114*6.283,l=new THREE.Mesh(lg,lm);l.position.set(Math.cos(a)*2.6,Math.sin(a)*2.6,0);l.rotation.order='ZYX';l.rotation.set(i%2?1.571:0,0,a+1.571);l.scale.x=1.35;ring.add(l)}
 ring.rotation.set(1.85,.35,0);heart.add(ring);
 const ring2=ring.clone();ring2.rotation.set(1.3,-.45,0);ring2.scale.setScalar(1.15);heart.add(ring2);
+ring.traverse(o=>{if(o.isMesh)o.renderOrder=5});ring2.traverse(o=>{if(o.isMesh)o.renderOrder=5});
 let chainDots;
 {
  const tgt=[],Pp=new THREE.Vector3(),Q=new THREE.Quaternion(),E=new THREE.Euler(),sc=new THREE.Vector3(1.35,1,1),v=new THREE.Vector3();
@@ -166,10 +168,10 @@ let chainDots;
   for(let j=0;j<8;j++){const f=j/8*6.283;v.set(Math.cos(f)*.085,Math.sin(f)*.085,0).multiply(sc).applyQuaternion(Q).add(Pp);tgt.push(v.x,v.y,v.z)}}
  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(Float32Array.from(tgt),3));
  const m=new THREE.PointsMaterial({size:2.6,map:softDot,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,color:0xffffff,sizeAttenuation:false,opacity:0});
- chainDots=new THREE.Points(g,m);chainDots.frustumCulled=false;chainDots.renderOrder=4;
+ chainDots=new THREE.Points(g,m);chainDots.frustumCulled=false;chainDots.renderOrder=6;
  const S=new Float32Array(tgt.length);for(let i=0;i<tgt.length/3;i++){const vv=new THREE.Vector3(R()-.5,R()-.5,R()-.5).setLength(2.6+R()*5.5);S.set([vv.x,vv.y,vv.z],i*3)}
  converge(chainDots,S,.45);chainDots.userData.baseOp=1;ring.add(chainDots);
- const cd2=new THREE.Points(chainDots.geometry,chainDots.material);cd2.frustumCulled=false;cd2.renderOrder=4;ring2.add(cd2);
+ const cd2=new THREE.Points(chainDots.geometry,chainDots.material);cd2.frustumCulled=false;cd2.renderOrder=6;ring2.add(cd2);
 }
 const halo=new THREE.Sprite(new THREE.SpriteMaterial({map:glow('#ff86c2'),opacity:0,depthWrite:false,blending:THREE.AdditiveBlending}));halo.scale.set(9,9,1);heart.add(halo);
 // quầng sáng ngoài rộng màu tím-hồng cho tim có chiều sâu (ánh sáng mềm hơn)
@@ -342,7 +344,10 @@ haloCore.scale.setScalar(1.5+thud*.6+beat*1.3);haloCore.material.opacity=Math.mi
  const introF=1-Math.pow(1-clamp(tt/1.1,0,1),3),settle=smooth((hv-.86)/.14);
  const baseF=smooth(clamp((hv-.55)/.45,0,1));heartBase.visible=baseF>0.01;heartBase.material.opacity=baseF;
  heartLayers.forEach(l=>{l.material.opacity=l.userData.baseOp*introF});
- chainDots.material.opacity=.95*introF*(1-settle);lm.opacity=.92*settle;
+ // Round 20: dây xích hội tụ bằng các đốm sáng trắng cùng nhịp tim; sau khi hội tụ vẫn giữ đốm trắng (glint) trên dây trắng
+ const chainK=clamp(innerHeight/720,.7,1.3);
+ chainDots.material.size=(3.0+1.8*(1-settle))*chainK;
+ chainDots.material.opacity=.95*introF*(1-.35*settle);lm.opacity=.92*settle;
  // KHÔNG có cú nhấn/giật tự động theo nhịp nữa: tim chỉ đập tự nhiên (thud) và mặt phẳng xoay 30°/nhịp
  // (17.03 / 18.33 / 19.63 / 20.93 / 22.23s, kéo dài 1.3s tới nhịp kế). beat chỉ còn khi người dùng chạm tay vào tim.
  words.visible=tt>11;
