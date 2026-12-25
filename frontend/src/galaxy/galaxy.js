@@ -229,14 +229,6 @@ if(GX_WEAK){try{comp.setPixelRatio(Math.min(DPR,1.5))}catch(e){}}
 const fit=()=>comp.setSize(innerWidth,innerHeight);addEventListener('resize',fit);fit();
 // QA/perf hook (read-only): thông số renderer/composer của Thiên hà
 window.__GALAXY_INFO__=()=>({weak:GX_WEAK,dpr:DPR,canvas:[ren.domElement.width,ren.domElement.height],composer:[comp.renderTarget1.width,comp.renderTarget1.height],calls:ren.info.render.calls,triangles:ren.info.render.triangles,points:ren.info.render.points,programs:ren.info.programs?ren.info.programs.length:-1,antialias:ren.getContextAttributes()?!!ren.getContextAttributes().antialias:null});
-// chữ ghép từ hạt
-const msgs=['Gửi em','Cả vũ trụ này','xoay quanh em','Yêu em nhiều'],N=2200;
-function shape(txt){const c=document.createElement('canvas');c.width=600;c.height=120;const g=c.getContext('2d');g.font="600 80px 'Dancing Script',cursive";g.textAlign='center';g.textBaseline='middle';g.fillText(txt,300,60);
- const d=g.getImageData(0,0,600,120).data,pts=[];for(let y=0;y<120;y+=2)for(let x=0;x<600;x+=2)if(d[(y*600+x)*4+3]>128)pts.push([(x-300)*.04,(60-y)*.04]);
- return Array.from({length:N},()=>{const p=pts[R()*pts.length|0]||[0,0];return[p[0]+(R()-.5)*.08,p[1]+(R()-.5)*.08,(R()-.5)*.2]})}
-const words=points(N,()=>[(R()-.5)*60,(R()-.5)*60,(R()-.5)*60],{size:.13,map:softDot,color:0xffd6ec,blending:THREE.AdditiveBlending});scene.add(words);words.frustumCulled=false;
-let target=null,mi=0;const next=()=>target=shape(msgs[mi++%msgs.length]);
-document.fonts.load("600 80px 'Dancing Script'").finally(()=>{next();setInterval(next,3500)});
 // sao băng
 const stars=Array.from({length:4},()=>{const l=new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(),new THREE.Vector3(7,3,0)]),new THREE.LineBasicMaterial({color:0xcfe4ff,transparent:true,blending:THREE.AdditiveBlending}));l.userData={k:R(),y:0,z:0};scene.add(l);return l});
 // pháo tim khi chạm
@@ -271,7 +263,7 @@ const CAM=[
  {t:23.6,d:()=>14.0,h:2.5, y:3.30},   // đứng yên ở tâm tim: 5 nhịp tim chậm (17.03 / 18.33 / 19.63 / 20.93 / 22.23),
                                       // mỗi nhịp mặt phẳng xoay mềm 30° (tổng 150°), xong mới bay lên
  {t:24.8,d:k=>47*k, h:k=>35*k, y:2.60},         // bay lên cao + vòng quanh về phía trước
- {t:27.1,d:k=>102*k,p:.84, y:.08},              // góc cuối: từ trên cao nhìn xuống (cao vừa phải) — trọn 16 vòng ảnh + dải ngân hà + tim ở giữa, chữ phía trên
+ {t:27.1,d:k=>102*k,p:.84, y:.08},              // góc cuối: từ trên cao nhìn xuống (cao vừa phải) — trọn 16 vòng ảnh + dải ngân hà + tim ở giữa
 ];
 const CAM_END=27.1;
 // Nội suy PCHIP (cubic đơn điệu) qua các mốc: không vượt đà nhưng vận tốc liên tục → camera "lướt" qua mốc, không dừng-khởi lại khô cứng
@@ -320,9 +312,6 @@ function galaxyStep(now){
  // sao trên mặt phẳng: lấp lánh + mờ dần vào
  const sf=smooth((tt-.3)/2.4);
  for(const s of starField){if(twNow){const a=s.p.geometry.attributes.color.array,b=s.base,ph=s.ph,sp=s.sp,n=ph.length;for(let i=0;i<n;i++){const k=.55+.45*Math.sin(t*sp[i]+ph[i]),j=i*3;a[j]=b[j]*k;a[j+1]=b[j+1]*k;a[j+2]=b[j+2]*k}s.p.geometry.attributes.color.needsUpdate=true}s.p.material.opacity=s.opacity*sf}
- // chữ ghép từ hạt
- if(target){const a=words.geometry.attributes.position;for(let i=0;i<N;i++)for(let j=0;j<3;j++){const k=i*3+j;a.array[k]+=(target[i][j]-a.array[k])*(.03+(i%9)*.006)}a.needsUpdate=true}
- words.position.set(0,0,0);words.quaternion.copy(cam.quaternion);words.translateY(dist*.28);words.scale.setScalar(Math.min(1,cam.aspect*1.1));
  stars.forEach((l,i)=>{const u=l.userData,k=(t*.28+u.k+i*.25)%1;if(k<u.last||u.last===undefined){u.y=8+R()*25;u.z=-20-R()*30}u.last=k;l.position.set(60-k*120,u.y-k*25,u.z);l.material.opacity=Math.sin(k*3.14)});
  fire.scale.setScalar(1+(1-beat)*9);fire.material.opacity=beat;fire.rotation.y=t;
  // nhịp đập đôi: thình thịch — chỉ bắt đầu đập khi tim đã hội tụ đủ (tt>=5.2)
@@ -355,7 +344,6 @@ function galaxyStep(now){
  chainDots.material.opacity=.95*introF*(1-.35*settle);lm.opacity=.92*settle;
  // KHÔNG có cú nhấn/giật tự động theo nhịp nữa: tim chỉ đập tự nhiên (thud) và mặt phẳng xoay 30°/nhịp
  // (17.03 / 18.33 / 19.63 / 20.93 / 22.23s, kéo dài 1.3s tới nhịp kế). beat chỉ còn khi người dùng chạm tay vào tim.
- words.visible=tt>11;
  mini.forEach(m=>m.visible=tt>5.2);wave.visible=tt>5.2;stars.forEach(l=>l.visible=tt>8);
  comp.render();
   }
@@ -382,7 +370,7 @@ function galaxyStep(now){
     }
     heartLayers.forEach((l) => { l.material.opacity = 0; }); heartOccluder.visible = false; chainDots.material.opacity = 0; lm.opacity = 0;
     photoRing.visible = false; photos.forEach((p) => { p.material.uniforms.opacity.value = 0; });
-    words.visible = false; mini.forEach((m2) => { m2.visible = false; }); wave.visible = false; stars.forEach((l) => { l.visible = false; });
+    mini.forEach((m2) => { m2.visible = false; }); wave.visible = false; stars.forEach((l) => { l.visible = false; });
     galaxy.visible = false; halo.material.opacity = 0; haloW.material.opacity = 0;
     beat = 0; spin = 0; I.on = true;
   }
