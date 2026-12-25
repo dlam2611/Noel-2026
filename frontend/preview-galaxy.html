@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <title>Galaxy Preview</title>
+  <link rel="stylesheet" href="/src/styles/galaxy.css">
+</head>
+<body class="galaxy-on">
+  <div id="galaxy-root" class="on gx-ready" style="display:block;opacity:1;">
+    <button id="gx-back" type="button">Về làng Noel</button>
+  </div>
+  <div id="gx-status" style="position:fixed;left:12px;bottom:12px;z-index:99999;color:#fff;font:12px monospace;background:#000a;padding:6px 10px;border-radius:6px;">loading...</div>
+  <script type="module">
+    import * as THREE_NS from "three";
+    window.THREE = Object.assign({}, THREE_NS);
+    await import("/src/galaxy/libs/CopyShader.js");
+    await import("/src/galaxy/libs/LuminosityHighPassShader.js");
+    await import("/src/galaxy/libs/EffectComposer.js");
+    await import("/src/galaxy/libs/RenderPass.js");
+    await import("/src/galaxy/libs/ShaderPass.js");
+    await import("/src/galaxy/libs/UnrealBloomPass.js");
+    await import("/src/galaxy/galaxy.js");
+    const params = new URLSearchParams(location.search);
+    const tMs = Number(params.get("t") || 17030);
+    window.__GALAXY_BOOT__();
+    window.__GALAXY_WARM__();
+    window.__GALAXY_ENTER__();
+    window.__GX_FREEZE_MS__ = tMs;
+    setTimeout(() => {
+      const s = window.__GALAXY_STATE__ ? window.__GALAXY_STATE__() : {};
+      const info = window.__GALAXY_INFO__ ? window.__GALAXY_INFO__() : {};
+      document.getElementById("gx-status").textContent = JSON.stringify({
+        tMs, t: Number((s.t || 0).toFixed(3)),
+        bootErr: window.__GALAXY_BOOT_ERR__ || null,
+        warmErr: window.__GALAXY_WARM_ERR__ || null,
+        calls: info.calls, points: info.points, triangles: info.triangles
+      });
+    }, 600);
+  </script>
+</body>
+</html>

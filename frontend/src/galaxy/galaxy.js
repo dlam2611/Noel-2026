@@ -20,6 +20,8 @@ function rgba(col,a){const c=new THREE.Color(col);return `rgba(${Math.round(c.r*
 // quầng sáng mượt: lõi sáng -> mờ dần -> tắt hẳn ở rìa
 const glow=col=>tex(128,(g,s)=>{const r=g.createRadialGradient(64,64,0,64,64,64);r.addColorStop(0,rgba(col,1));r.addColorStop(.16,rgba(col,.74));r.addColorStop(.4,rgba(col,.28));r.addColorStop(.7,rgba(col,.07));r.addColorStop(1,rgba(col,0));g.fillStyle=r;g.fillRect(0,0,s,s)});
 const softDot=glow('#fff');softDot.generateMipmaps=false;softDot.minFilter=THREE.LinearFilter;softDot.needsUpdate=true;
+const heartDot=tex(128,(g,s)=>{const r=g.createRadialGradient(64,64,0,64,64,64);r.addColorStop(0,'rgba(255,255,255,1)');r.addColorStop(.30,'rgba(255,255,255,.92)');r.addColorStop(.52,'rgba(255,255,255,.38)');r.addColorStop(.76,'rgba(255,255,255,.06)');r.addColorStop(1,'rgba(255,255,255,0)');g.fillStyle=r;g.fillRect(0,0,s,s)});
+heartDot.generateMipmaps=false;heartDot.minFilter=THREE.LinearFilter;heartDot.needsUpdate=true;
 // sao lấp lánh: lõi sáng + tia chéo (dùng cho các ngôi sao sáng nhất trên nền trời)
 const starFlare=(()=>{const c=document.createElement('canvas');c.width=c.height=32;const g=c.getContext('2d');
  const gr=g.createRadialGradient(16,16,0,16,16,16);gr.addColorStop(0,'rgba(255,255,255,1)');gr.addColorStop(.18,'rgba(255,255,255,.9)');gr.addColorStop(.4,'rgba(255,255,255,.28)');gr.addColorStop(.75,'rgba(255,255,255,.05)');gr.addColorStop(1,'rgba(255,255,255,0)');g.fillStyle=gr;g.fillRect(0,0,32,32);
@@ -94,7 +96,7 @@ const photos=icons.map((e,i)=>{const t=tex(512,g=>{g.fillStyle=cols[i];g.fillRec
  const mine=slots.filter((s,k)=>k%icons.length===i),arr=new Float32Array(mine.length*3);
  mine.forEach((s,k)=>{arr[k*3]=Math.cos(s.a)*s.r;arr[k*3+1]=s.y;arr[k*3+2]=Math.sin(s.a)*s.r});
  const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.BufferAttribute(arr,3));
- const p=new THREE.Points(geo,photoMaterial(t));photoRing.add(p);return p});
+ const p=new THREE.Points(geo,photoMaterial(t));p.renderOrder=2;photoRing.add(p);return p});
 // mặt phẳng sao: từ bán kính trái tim tới sát vòng ảnh gần nhất
 const starR0=4.5,starR1=20.1,starField=[];
 function makeStars(n,sizeCss,opacity,sp0,sp1){n=Math.round(n*(GX_WEAK?.75:1));
@@ -114,21 +116,27 @@ makeStars(1900,3.8,.9,.7,2.4);
 makeStars(320,6.4,.95,.35,1.2);
 // trái tim hội tụ từ các chấm hồng, gradient hồng mượt từ đáy lên đỉnh
 const heart=new THREE.Group();scene.add(heart);
-// Round 18: THAN TIM DAC (billboard) — texture gradient hong->do tham, depthWrite: tim map/ro, che anh phia sau, khong bi tile trang lam nhoe.
-const heartBase=(()=>{
- const bsh=new THREE.Shape();
- for(let i=0;i<96;i++){const t=i/96*6.2832,x=16.8*Math.pow(Math.sin(t),3)*.13,y=(13*Math.cos(t)-5*Math.cos(2*t)-2*Math.cos(3*t)-Math.cos(4*t)+2.5)*.13;if(i===0)bsh.moveTo(x,y);else bsh.lineTo(x,y)}
- bsh.closePath();
- const bgeo=new THREE.ShapeGeometry(bsh,24);
- const bc=document.createElement('canvas');bc.width=bc.height=512;const bg=bc.getContext('2d');
- const grd=bg.createRadialGradient(256,224,10,256,244,310);
- grd.addColorStop(0,'#fff7fb');grd.addColorStop(.28,'#ffe4f1');grd.addColorStop(.55,'#ffcbe4');grd.addColorStop(.78,'#ffaad3');grd.addColorStop(.92,'#f588c0');grd.addColorStop(1,'#e46aa8');
- bg.fillStyle=grd;bg.fillRect(0,0,512,512);
- const btex=new THREE.CanvasTexture(bc);btex.minFilter=THREE.LinearFilter;btex.magFilter=THREE.LinearFilter;
- const pa=bgeo.attributes.position,ua=bgeo.attributes.uv;
- for(let i=0;i<pa.count;i++){ua.setXY(i,(pa.getX(i)+2.35)/4.7,(pa.getY(i)+2.05)/3.15)}ua.needsUpdate=true;
- const m=new THREE.Mesh(bgeo,new THREE.MeshBasicMaterial({map:btex,transparent:true,depthWrite:true,depthTest:true,side:THREE.DoubleSide}));
- m.position.set(0,0,-1.45);m.renderOrder=3;m.material.opacity=0;m.visible=false;heart.add(m);return m;
+// Bộ che chiều sâu tàng hình (colorWrite: false, side: BackSide, renderOrder: 1): chặn toàn bộ vòng ảnh phía sau
+// mà không tạo lớp phủ bề mặt lên trái tim; mọi chấm hồng 3D phía trước mặt sau đều hiển thị nguyên vẹn.
+const heartOccluder=(()=>{
+ const seg=72,prof=[];
+ for(let j=0;j<5;j++)prof.push([j/5*Math.sqrt(.58),1]);
+ for(let j=0;j<=12;j++){const zn=1-2*j/12;prof.push([Math.sqrt(1-zn*zn*.42),zn])}
+ for(let j=1;j<=5;j++)prof.push([(1-j/5)*Math.sqrt(.58),-1]);
+ const pos=[],idx=[],stride=seg+1;
+ for(let j=0;j<prof.length;j++){
+  const [sc,zn]=prof[j],w=sc*.992,z=zn*1.42;
+  for(let i=0;i<=seg;i++){
+   const t=i/seg*6.2831853;
+   pos.push(16.8*Math.pow(Math.sin(t),3)*.13*w,(13*Math.cos(t)-5*Math.cos(2*t)-2*Math.cos(3*t)-Math.cos(4*t)+2.5)*.13*w,z);
+  }
+ }
+ for(let j=0;j<prof.length-1;j++)for(let i=0;i<seg;i++){const a=j*stride+i,b=a+1,c=a+stride,d=c+1;idx.push(a,b,c,b,d,c)}
+ const geo=new THREE.BufferGeometry();
+ geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+ geo.setIndex(idx);
+ const m=new THREE.Mesh(geo,new THREE.MeshBasicMaterial({color:0x000000,transparent:true,opacity:1,colorWrite:false,depthWrite:true,depthTest:true,side:THREE.BackSide}));
+ m.renderOrder=1;m.visible=false;heart.add(m);return m;
 })();
 const sh=new THREE.Shape();sh.moveTo(0,-1.6);sh.bezierCurveTo(-3,.4,-1.6,2.4,0,1);sh.bezierCurveTo(1.6,2.4,3,.4,0,-1.6);
 const hg=new THREE.ExtrudeGeometry(sh,{depth:.3,bevelSize:.3,bevelThickness:.35,bevelSegments:6,curveSegments:32});hg.center();
@@ -139,8 +147,8 @@ const hp=(k)=>{let t=0;for(let n=0;n<24;n++){t=R()*6.283;if(R()*HPMAX<hpSpeed(t)
  const z=(R()-.5)*2,w=Math.sqrt(1-z*z*.42);return[16.8*Math.pow(Math.sin(t),3)*.13*k*w,(13*Math.cos(t)-5*Math.cos(2*t)-2*Math.cos(3*t)-Math.cos(4*t)+2.5)*.13*k*w,z*1.35*k]};
 const H={p:[],done:false};
 function converge(p,starts,dmax){const A=p.geometry.attributes.position.array,n=A.length/3;p.userData.tgt=A.slice();const D=new Float32Array(n);for(let i=0;i<n;i++)D[i]=R()*dmax;p.userData.st=starts;p.userData.dl=D;A.set(starts);p.frustumCulled=false;H.p.push(p)}
-function heartLayer(n,e,size,op,colorFn,blend){
- const p=points(n,()=>hp(Math.pow(R(),e)),{size,map:softDot,transparent:true,depthWrite:false,blending:blend||THREE.AdditiveBlending,vertexColors:true,opacity:0});
+function heartLayer(n,e,size,op,colorFn,blend,dotMap){
+ const p=points(n,()=>hp(Math.pow(R(),e)),{size,map:dotMap||heartDot,transparent:true,depthWrite:false,blending:blend||THREE.AdditiveBlending,vertexColors:true,opacity:0});
  const A=p.geometry.attributes.position.array,m=A.length,C=new Float32Array(m),c=new THREE.Color();
  for(let i=0;i<n;i++){const k=i*3;colorFn(A[k+1],c);C[k]=c.r;C[k+1]=c.g;C[k+2]=c.b}
  p.geometry.setAttribute('color',new THREE.BufferAttribute(C,3));
@@ -148,12 +156,11 @@ function heartLayer(n,e,size,op,colorFn,blend){
  converge(p,S,.45);p.userData.baseOp=op;p.userData.baseSize=size;heart.add(p);return p;
 }
 const HKG=GX_WEAK?.68:1;
-// Round 18: tim DAY + MAP + RO hon — nen hong do phu kin, lop than trong lap day long tim, vien do tham sac net, sparkle diu (khong nhoe khi doi goc)
-const heartPink=heartLayer(Math.round(13000*HKG),.50,.54,.15,(y,c)=>{const q=clamp((y+1.25)/2.25,0,1);c.setHSL(.948-.02*q,.82,.60+.10*q+(R()-.5)*.02)});
-const heartFill=heartLayer(Math.round(7000*HKG),1.0,.46,.55,(y,c)=>{const q=clamp((y+1.25)/2.25,0,1);c.setHSL(.962-.015*q,.93,.40+.08*q+(R()-.5)*.02)},THREE.NormalBlending);
-const heartRim=heartLayer(Math.round(2800*HKG),.10,.38,.72,(y,c)=>{const q=clamp((y+1.25)/2.25,0,1);c.setHSL(.975-.01*q,.96,.37+.04*q+(R()-.5)*.015)},THREE.NormalBlending);
-const heartSpark=heartLayer(Math.round(2200*HKG),.12,.36,.50,(y,c)=>{const q=clamp((y+1.25)/2.25,0,1);c.setHSL(.94,.18+.22*q,.84+.08*q)});
-const heartLayers=[heartPink,heartFill,heartRim,heartSpark];
+// Trái tim tạo hình hoàn toàn từ hàng chục nghìn chấm hồng rõ nét (khối hồng 3D + viền chấm hồng + chấm lấp lánh)
+const heartPink=heartLayer(Math.round(16500*HKG),.40,.23,.23,(y,c)=>{const q=clamp((y+1.25)/2.25,0,1);c.setHSL(.945-.02*q,.92,.52+.12*q+(R()-.5)*.04)});
+const heartRim=heartLayer(Math.round(8500*HKG),.06,.19,.38,(y,c)=>{const q=clamp((y+1.25)/2.25,0,1);c.setHSL(.94-.025*q,.94,.58+.14*q+(R()-.5)*.05)});
+const heartSpark=heartLayer(Math.round(3500*HKG),.06,.14,.56,(y,c)=>{const q=clamp((y+1.25)/2.25,0,1);c.setHSL(.935,.50+.25*q,.76+.12*q+(R()-.5)*.04)});
+const heartLayers=[heartPink,heartRim,heartSpark];
 heartLayers.forEach(l=>{l.renderOrder=4});
 // dây quấn vàng, hội tụ từ các chấm trắng cùng thời điểm với tim
 const ring=new THREE.Group(),lg=new THREE.TorusGeometry(.085,.02,8,20),lm=new THREE.MeshPhongMaterial({color:0xffffff,emissive:0x9a9ab8,shininess:170,transparent:true,opacity:0,depthWrite:false});
@@ -173,10 +180,9 @@ let chainDots;
  converge(chainDots,S,.45);chainDots.userData.baseOp=1;ring.add(chainDots);
  const cd2=new THREE.Points(chainDots.geometry,chainDots.material);cd2.frustumCulled=false;cd2.renderOrder=6;ring2.add(cd2);
 }
-const halo=new THREE.Sprite(new THREE.SpriteMaterial({map:glow('#ff86c2'),opacity:0,depthWrite:false,blending:THREE.AdditiveBlending}));halo.scale.set(9,9,1);heart.add(halo);
+const halo=new THREE.Sprite(new THREE.SpriteMaterial({map:glow('#ff86c2'),opacity:0,depthWrite:false,blending:THREE.AdditiveBlending}));halo.scale.set(9,9,1);halo.renderOrder=3;heart.add(halo);
 // quầng sáng ngoài rộng màu tím-hồng cho tim có chiều sâu (ánh sáng mềm hơn)
-const haloW=new THREE.Sprite(new THREE.SpriteMaterial({map:glow('#a86bff'),opacity:0,depthWrite:false,blending:THREE.AdditiveBlending}));haloW.scale.set(15,15,1);heart.add(haloW);
-const haloCore=new THREE.Sprite(new THREE.SpriteMaterial({map:glow('#fff6fc'),opacity:0,depthWrite:false,blending:THREE.AdditiveBlending}));haloCore.scale.set(1.6,1.6,1);heart.add(haloCore);
+const haloW=new THREE.Sprite(new THREE.SpriteMaterial({map:glow('#a86bff'),opacity:0,depthWrite:false,blending:THREE.AdditiveBlending}));haloW.scale.set(15,15,1);haloW.renderOrder=3;heart.add(haloW);
 // ánh sáng: nắng ấm chính + rim hồng + fill xanh tím → dây vàng lên khối, long lanh hơn
 const light=new THREE.DirectionalLight(0xffe7c8,.95);light.position.set(4,7,9);scene.add(light);
 const rimP=new THREE.DirectionalLight(0xff7fc6,.38);rimP.position.set(-6,3,-6);scene.add(rimP);
@@ -213,8 +219,8 @@ function applyPointSizes(){const US=clamp(Math.min(innerWidth,innerHeight)/720,.
 function size(){ren.setSize(innerWidth,innerHeight);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();photos.forEach(p=>p.material.uniforms.uScale.value=ren.domElement.height*.5);applyPointSizes()}
 addEventListener('resize',size);size();
 // tim nhỏ bay lên từ giữa
-const mini=Array.from({length:28},(_,i)=>{const m=new THREE.Mesh(hg,new THREE.MeshBasicMaterial({color:i%2?0xff7ab8:0xffc2e0,transparent:true}));m.userData={p:i/28,a:R()*6.283,r:2+R()*8};scene.add(m);return m});
-const wave=new THREE.Mesh(new THREE.RingGeometry(.96,1,96),new THREE.MeshBasicMaterial({color:0xff9fd0,transparent:true,side:THREE.DoubleSide,depthWrite:false}));wave.rotation.x=-Math.PI/2;wave.position.y=TARG_Y;scene.add(wave);
+const mini=Array.from({length:28},(_,i)=>{const m=new THREE.Mesh(hg,new THREE.MeshBasicMaterial({color:i%2?0xff7ab8:0xffc2e0,transparent:true}));m.userData={p:i/28,a:R()*6.283,r:2+R()*8};m.renderOrder=2;scene.add(m);return m});
+const wave=new THREE.Mesh(new THREE.RingGeometry(.96,1,96),new THREE.MeshBasicMaterial({color:0xff9fd0,transparent:true,side:THREE.DoubleSide,depthWrite:false}));wave.rotation.x=-Math.PI/2;wave.position.y=BASE_Y+.05;wave.renderOrder=2;scene.add(wave);
 const comp=new THREE.EffectComposer(ren);comp.addPass(new THREE.RenderPass(scene,cam));
 comp.addPass(new THREE.UnrealBloomPass(new THREE.Vector2(innerWidth,innerHeight),.38,.42,.95));
 // Round 11 (mobile): trên máy yếu composer (scene + bloom, bloom nửa res) chạy ở 1.0× CSS px thay vì 2× →
@@ -326,9 +332,8 @@ function galaxyStep(now){
  const hb=clamp(Math.pow(dist/14.0,.3),.60,1.55);
  heartLayers.forEach(l=>{l.material.size=l.userData.baseSize*hb});
  // tim luôn hướng MẶT về camera (billboard đầy đủ, kể cả khi camera ở góc cao nhìn xuống → luôn thấy rõ hình trái tim) + lắc nhẹ
- heart.quaternion.copy(cam.quaternion);heart.rotateY(Math.sin(t*.9)*.28);ring.rotation.z=t*1.2;ring2.rotation.z=-t*.9;halo.scale.setScalar(3.8+thud*1.3+beat*3.4);halo.material.opacity=Math.min(1,.075*hv*hv+beat*.16);
- haloW.material.opacity=Math.min(1,.028*hv*hv+thud*.06+beat*.07);haloW.scale.setScalar(10+thud*3+beat*5.5);
-haloCore.scale.setScalar(1.5+thud*.6+beat*1.3);haloCore.material.opacity=Math.min(1,.03+.16*hv*hv+thud*.18+beat*.2);
+ heart.quaternion.copy(cam.quaternion);heart.rotateY(Math.sin(t*.9)*.28);ring.rotation.z=t*1.2;ring2.rotation.z=-t*.9;halo.scale.setScalar(4.0+thud*1.4+beat*3.8);halo.material.opacity=Math.min(1,.10*hv*hv+beat*.18);
+ haloW.material.opacity=Math.min(1,.035*hv*hv+thud*.07+beat*.09);haloW.scale.setScalar(10.5+thud*3+beat*6);
  wave.scale.setScalar(2+c*18);wave.material.opacity=.6*(1-c)*beatOn;
  const psw=planeAt(tt); // nền sao xoay mềm suốt 1.3s sau mỗi nhịp tim (30°/nhịp × 5 = 150°), không nghiêng
  galaxy.rotation.y=spin+psw;
@@ -342,7 +347,7 @@ haloCore.scale.setScalar(1.5+thud*.6+beat*1.3);haloCore.material.opacity=Math.mi
  if(!H.done){H.p.forEach(p=>{const a=p.geometry.attributes.position,A=a.array,T=p.userData.tgt,S=p.userData.st,D=p.userData.dl,n=D.length;for(let i=0;i<n;i++){const u=Math.max(0,Math.min(1,(hv-D[i])/.55)),f=Math.pow(1-u,3),k=i*3,x=T[k]+(S[k]-T[k])*f,z=T[k+2]+(S[k+2]-T[k+2])*f,an=f*(3.2+D[i]*5),cs=Math.cos(an),sn=Math.sin(an);A[k]=x*cs-z*sn;A[k+1]=T[k+1]+(S[k+1]-T[k+1])*f;A[k+2]=x*sn+z*cs}a.needsUpdate=true});if(hv>=1)H.done=true}
  // mờ dần vào + bàn giao chấm trắng -> dây vàng mượt
  const introF=1-Math.pow(1-clamp(tt/1.1,0,1),3),settle=smooth((hv-.86)/.14);
- const baseF=smooth(clamp((hv-.55)/.45,0,1));heartBase.visible=baseF>0.01;heartBase.material.opacity=baseF;
+ heartOccluder.visible=hv>=.82;
  heartLayers.forEach(l=>{l.material.opacity=l.userData.baseOp*introF});
  // Round 20: dây xích hội tụ bằng các đốm sáng trắng cùng nhịp tim; sau khi hội tụ vẫn giữ đốm trắng (glint) trên dây trắng
  const chainK=clamp(innerHeight/720,.7,1.3);
@@ -375,10 +380,10 @@ haloCore.scale.setScalar(1.5+thud*.6+beat*1.3);haloCore.material.opacity=Math.mi
       const a = hp.geometry.attributes.position, S = hp.userData.st;
       a.array.set(S); a.needsUpdate = true;
     }
-    heartLayers.forEach((l) => { l.material.opacity = 0; }); heartBase.visible = false; heartBase.material.opacity = 0; chainDots.material.opacity = 0; lm.opacity = 0;
+    heartLayers.forEach((l) => { l.material.opacity = 0; }); heartOccluder.visible = false; chainDots.material.opacity = 0; lm.opacity = 0;
     photoRing.visible = false; photos.forEach((p) => { p.material.uniforms.opacity.value = 0; });
     words.visible = false; mini.forEach((m2) => { m2.visible = false; }); wave.visible = false; stars.forEach((l) => { l.visible = false; });
-    galaxy.visible = false; halo.material.opacity = 0; haloW.material.opacity = 0; haloCore.material.opacity = 0;
+    galaxy.visible = false; halo.material.opacity = 0; haloW.material.opacity = 0;
     beat = 0; spin = 0; I.on = true;
   }
   // Round 11: mốc timeline mà "cửa sổ Thiên hà" (vista) được chụp VÀ là mốc bắt đầu khi vào Thiên hà.
