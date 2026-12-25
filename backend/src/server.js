@@ -1,6 +1,6 @@
 // Noel - Game backend: multi-room Fastify + WebSocket, server-authoritative real-time world.
 // - Rooms (code 6 chars / password 4-32): max 2 players (male/female slots), inherit/resume/grace.
-// - Admin API: login (RAM token 24h), rooms CRUD, kick, 6 galaxy photos per room.
+// - Admin API: login (RAM token 24h), rooms CRUD, kick, galaxy photos per room (default 6 slots + unlimited extra).
 // - Real-time journey clock per room on server: runs even with 0 clients; persists to disk.
 // - Backend is API/WebSocket JSON ONLY — no HTML/static/UI.
 // Env (nạp từ backend/.env — đã gitignore; hoặc biến môi trường thật):
@@ -54,6 +54,7 @@ const ROOM_CODE_RE = /^[A-Z0-9]{4,12}$/;
 const AUTO_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // no 0/O/1/I
 const MAX_PHOTO_BYTES = 1.5 * 1024 * 1024;
 const MAX_PHOTO_URL_LEN = 3 * 1024 * 1024;
+const DEFAULT_PHOTO_COUNT = 6;
 const PHOTO_DATA_URL_RE = /^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/]+={0,2})$/;
 const JOURNEY_MS = (() => {
   const n = Number(process.env.NOEL_JOURNEY_MS);
@@ -112,9 +113,40 @@ function decryptPhoto(v) {
     return Buffer.concat([d.update(Buffer.from(v.data, "base64")), d.final()]).toString("utf8");
   } catch (_) { return null; }
 }
+function parsePhotoIndex(raw) {
+  const s = String(raw == null ? "" : raw);
+  if (!/^\d+$/.test(s)) return null;
+  const n = Number(s);
+  if (!Number.isSafeInteger(n) || n < 0) return null;
+  return n;
+}
+function sortedPhotoIndices(photosObj) {
+  const set = new Set();
+  for (let i = 0; i < DEFAULT_PHOTO_COUNT; i++) set.add(i);
+  if (photosObj && typeof photosObj === "object") {
+    for (const k of Object.keys(photosObj)) {
+      const idx = parsePhotoIndex(k);
+      if (idx != null) set.add(idx);
+    }
+  }
+  return Array.from(set).sort((a, b) => a - b);
+}
+function nextExtraPhotoIndex(photosObj) {
+  let maxIdx = DEFAULT_PHOTO_COUNT - 1;
+  if (photosObj && typeof photosObj === "object") {
+    for (const k of Object.keys(photosObj)) {
+      const idx = parsePhotoIndex(k);
+      if (idx != null && idx > maxIdx && photosObj[k] != null) maxIdx = idx;
+    }
+  }
+  return maxIdx + 1;
+}
 function decryptedPhotos(room) {
   const out = {};
-  for (let i = 0; i < 6; i++) out[String(i)] = decryptPhoto(room.photos[String(i)]);
+  for (const idx of sortedPhotoIndices(room.photos)) {
+    const val = decryptPhoto(room.photos[String(idx)]);
+    if (idx < DEFAULT_PHOTO_COUNT || val != null) out[String(idx)] = val;
+  }
   return out;
 }
 function photoAccessKey(code) {
@@ -123,11 +155,13 @@ function photoAccessKey(code) {
 function encryptLegacyPhotos() {
   let n = 0;
   for (const room of Object.values(state.rooms)) {
-    for (let i = 0; i < 6; i++) {
-      const v = room.photos[String(i)];
-      if (typeof v === "string" && v) { room.photos[String(i)] = encryptPhoto(v); n++; }
+    for (const idx of sortedPhotoIndices(room.photos)) {
+      const key = String(idx);
+      const v = room.photos[key];
+      if (typeof v === "string" && v) { room.photos[key] = encryptPhoto(v); n++; }
       else if (v && typeof v === "object" && v.v === 1) { /* đã mã hoá */ }
-      else if (v != null) room.photos[String(i)] = null;
+      else if (idx < DEFAULT_PHOTO_COUNT) { if (v !== null) room.photos[key] = null; }
+      else if (Object.prototype.hasOwnProperty.call(room.photos, key)) { delete room.photos[key]; }
     }
   }
   if (n > 0) { dirty = true; saveState(); console.log("[photos] Đã mã hoá " + n + " ảnh plaintext cũ trong state.json (AES-256-GCM)."); }
@@ -203,7 +237,11 @@ function defaultJourney() {
     driverRole: null, completedAt: 0, galaxyAt: 0
   };
 }
-function defaultPhotos() { return { 0: null, 1: null, 2: null, 3: null, 4: null, 5: null }; }
+function defaultPhotos() {
+  const out = {};
+  for (let i = 0; i < DEFAULT_PHOTO_COUNT; i++) out[String(i)] = null;
+  return out;
+}
 function createRoom(code, name, password, now) {
   return {
     code, name, password, status: "open",
@@ -295,11 +333,15 @@ function normalizeRoom(raw, code, now) {
   room.status = raw.status === "closed" ? "closed" : "open";
   room.updatedAt = numOr(raw.updatedAt, now);
   if (raw.photos && typeof raw.photos === "object") {
-    for (let i = 0; i < 6; i++) {
-      const v = raw.photos[i] !== undefined ? raw.photos[i] : raw.photos[String(i)];
-      if (typeof v === "string" && v) room.photos[String(i)] = v; // plaintext cũ → mã hoá khi boot
-      else if (v && typeof v === "object" && v.v === 1 && typeof v.data === "string") room.photos[String(i)] = v;
-      else room.photos[String(i)] = null;
+    const entries = Array.isArray(raw.photos)
+      ? raw.photos.map((v, i) => [i, v])
+      : Object.keys(raw.photos).map((k) => [parsePhotoIndex(k), raw.photos[k]]);
+    for (const [idx, v] of entries) {
+      if (idx == null) continue;
+      const key = String(idx);
+      if (typeof v === "string" && v) room.photos[key] = v; // plaintext cũ → mã hoá khi boot
+      else if (v && typeof v === "object" && v.v === 1 && typeof v.data === "string") room.photos[key] = v;
+      else if (idx < DEFAULT_PHOTO_COUNT) room.photos[key] = null;
     }
   }
   if (raw.players && typeof raw.players === "object") {
@@ -1143,7 +1185,7 @@ function tick() {
 // ===========================================================================
 loadState();
 encryptLegacyPhotos();
-const app = Fastify({ logger: false, bodyLimit: 8 * 1024 * 1024 });
+const app = Fastify({ logger: false, bodyLimit: 32 * 1024 * 1024 });
 
 await app.register(websocket);
 
@@ -1225,14 +1267,33 @@ app.get("/api/health", async () => ({
   online: totalOnline()
 }));
 
+function requireRoomPhotoKey(req, reply, room) {
+  const key = typeof req.headers["x-photo-key"] === "string" ? req.headers["x-photo-key"] : "";
+  if (!key || !safeEqual(key, photoAccessKey(room.code))) {
+    reply.code(403).send({ error: "photo_locked", message: "Ảnh của phòng chỉ mở cho thành viên trong phòng." });
+    return false;
+  }
+  return true;
+}
+
 app.get("/api/rooms/:code/photos", async (req, reply) => {
   const room = getRoom(req.params.code);
   if (!room) return reply.code(404).send({ error: "not_found", message: "Không tìm thấy phòng." });
-  const key = typeof req.headers["x-photo-key"] === "string" ? req.headers["x-photo-key"] : "";
-  if (!key || !safeEqual(key, photoAccessKey(room.code))) {
-    return reply.code(403).send({ error: "photo_locked", message: "Ảnh của phòng chỉ mở cho thành viên trong phòng." });
-  }
+  if (!requireRoomPhotoKey(req, reply, room)) return;
   return { code: room.code, photos: decryptedPhotos(room) };
+});
+
+app.post("/api/rooms/:code/photos", async (req, reply) => {
+  const room = getRoom(req.params.code);
+  if (!room) return reply.code(404).send({ error: "not_found", message: "Không tìm thấy phòng." });
+  if (!requireRoomPhotoKey(req, reply, room)) return;
+  const res = appendPhotosToRoom(room, req.body);
+  if (!res.ok) return reply.code(400).send({ error: res.error, message: res.message });
+  markDirty(room);
+  saveState();
+  const photos = decryptedPhotos(room);
+  broadcast(room, { type: "photos_updated", code: room.code, photos });
+  return reply.code(201).send({ ok: true, added: res.added, photos });
 });
 
 // --- Debug (kept from old backend, now multi-room; no secrets) ----------------
@@ -1329,6 +1390,10 @@ app.post("/api/admin/rooms", { preHandler: requireAdmin }, async (req, reply) =>
   if (typeof body.name === "string" && body.name.trim() !== "") name = body.name.trim().slice(0, 80);
   else name = `Phòng ${code}`;
   const room = createRoom(code, name, password, now);
+  if (body.photos !== undefined) {
+    const res = applyInitialRoomPhotos(room, body.photos);
+    if (!res.ok) return reply.code(400).send({ error: res.error, message: res.message });
+  }
   state.rooms[code] = room;
   markDirty(room);
   saveState();
@@ -1414,13 +1479,6 @@ app.post("/api/admin/rooms/:code/kick", { preHandler: requireAdmin }, async (req
 });
 
 // --- Admin API: per-room galaxy photos -----------------------------------------
-function parsePhotoIndex(raw) {
-  const s = String(raw == null ? "" : raw);
-  if (!/^\d+$/.test(s)) return null;
-  const n = Number(s);
-  if (!Number.isInteger(n) || n < 0 || n > 5) return null;
-  return n;
-}
 function validatePhotoDataUrl(v) {
   if (typeof v !== "string" || v.length === 0) {
     return { ok: false, error: "invalid_data_url", message: "Thiếu dataUrl ảnh (data:image/(jpeg|png|webp);base64,...)." };
@@ -1448,37 +1506,104 @@ function validatePhotoDataUrl(v) {
   return { ok: true, bytes };
 }
 
+function normalizePhotoWriteItems(body) {
+  const b = body && typeof body === "object" ? body : {};
+  if (Array.isArray(b.photos)) {
+    if (b.photos.length === 0) return { ok: false, error: "invalid_data_url", message: "Danh sách ảnh không được rỗng." };
+    return { ok: true, items: b.photos.map((item) => (item && typeof item === "object" ? { idx: item.idx, dataUrl: item.dataUrl } : { dataUrl: item })) };
+  }
+  if (b.dataUrl !== undefined) {
+    return { ok: true, items: [{ idx: b.idx, dataUrl: b.dataUrl }] };
+  }
+  return { ok: false, error: "invalid_data_url", message: "Thiếu dataUrl hoặc danh sách photos." };
+}
+
+function appendPhotosToRoom(room, body) {
+  const parsed = normalizePhotoWriteItems(body);
+  if (!parsed.ok) return parsed;
+  let nextIdx = nextExtraPhotoIndex(room.photos);
+  const resolved = [];
+  for (const item of parsed.items) {
+    let idx;
+    if (item.idx !== undefined && item.idx !== null && item.idx !== "") {
+      idx = parsePhotoIndex(item.idx);
+      if (idx == null) return { ok: false, error: "invalid_index", message: "Chỉ số ảnh phải là số nguyên không âm (>= 0)." };
+    } else {
+      idx = nextIdx++;
+    }
+    const check = validatePhotoDataUrl(item.dataUrl);
+    if (!check.ok) return check;
+    resolved.push([idx, item.dataUrl]);
+  }
+  for (const [idx, dataUrl] of resolved) room.photos[String(idx)] = encryptPhoto(dataUrl);
+  return { ok: true, added: resolved.map(([idx]) => idx) };
+}
+
+function applyInitialRoomPhotos(room, rawPhotos) {
+  if (!rawPhotos || typeof rawPhotos !== "object") {
+    return { ok: false, error: "invalid_photos", message: "Trường photos phải là mảng hoặc object." };
+  }
+  const pairs = Array.isArray(rawPhotos)
+    ? rawPhotos.map((v, i) => [i, v])
+    : Object.keys(rawPhotos).map((k) => [parsePhotoIndex(k), rawPhotos[k]]);
+  const resolved = [];
+  for (const [idx, v] of pairs) {
+    if (idx == null) return { ok: false, error: "invalid_index", message: "Chỉ số ảnh phải là số nguyên không âm (>= 0)." };
+    if (v == null || v === "") continue;
+    const check = validatePhotoDataUrl(v);
+    if (!check.ok) return check;
+    resolved.push([idx, v]);
+  }
+  for (const [idx, dataUrl] of resolved) room.photos[String(idx)] = encryptPhoto(dataUrl);
+  return { ok: true };
+}
+
 app.get("/api/admin/rooms/:code/photos", { preHandler: requireAdmin }, async (req, reply) => {
   const room = getRoom(req.params.code);
   if (!room) return reply.code(404).send({ error: "not_found", message: "Không tìm thấy phòng." });
   return { photos: decryptedPhotos(room) };
 });
 
+app.post("/api/admin/rooms/:code/photos", { preHandler: requireAdmin }, async (req, reply) => {
+  const room = getRoom(req.params.code);
+  if (!room) return reply.code(404).send({ error: "not_found", message: "Không tìm thấy phòng." });
+  const res = appendPhotosToRoom(room, req.body);
+  if (!res.ok) return reply.code(400).send({ error: res.error, message: res.message });
+  markDirty(room);
+  saveState();
+  const photos = decryptedPhotos(room);
+  broadcast(room, { type: "photos_updated", code: room.code, photos });
+  return reply.code(201).send({ ok: true, added: res.added, photos });
+});
+
 app.put("/api/admin/rooms/:code/photos/:idx", { preHandler: requireAdmin }, async (req, reply) => {
   const room = getRoom(req.params.code);
   if (!room) return reply.code(404).send({ error: "not_found", message: "Không tìm thấy phòng." });
   const idx = parsePhotoIndex(req.params.idx);
-  if (idx == null) return reply.code(400).send({ error: "invalid_index", message: "Chỉ số ảnh phải là số nguyên từ 0 đến 5." });
+  if (idx == null) return reply.code(400).send({ error: "invalid_index", message: "Chỉ số ảnh phải là số nguyên không âm (>= 0)." });
   const body = req.body && typeof req.body === "object" ? req.body : {};
   const check = validatePhotoDataUrl(body.dataUrl);
   if (!check.ok) return reply.code(400).send({ error: check.error, message: check.message });
   room.photos[String(idx)] = encryptPhoto(body.dataUrl);
   markDirty(room);
   saveState();
-  broadcast(room, { type: "photos_updated", code: room.code, photos: decryptedPhotos(room) });
-  return { ok: true };
+  const photos = decryptedPhotos(room);
+  broadcast(room, { type: "photos_updated", code: room.code, photos });
+  return { ok: true, photos };
 });
 
 app.delete("/api/admin/rooms/:code/photos/:idx", { preHandler: requireAdmin }, async (req, reply) => {
   const room = getRoom(req.params.code);
   if (!room) return reply.code(404).send({ error: "not_found", message: "Không tìm thấy phòng." });
   const idx = parsePhotoIndex(req.params.idx);
-  if (idx == null) return reply.code(400).send({ error: "invalid_index", message: "Chỉ số ảnh phải là số nguyên từ 0 đến 5." });
-  room.photos[String(idx)] = null;
+  if (idx == null) return reply.code(400).send({ error: "invalid_index", message: "Chỉ số ảnh phải là số nguyên không âm (>= 0)." });
+  if (idx < DEFAULT_PHOTO_COUNT) room.photos[String(idx)] = null;
+  else delete room.photos[String(idx)];
   markDirty(room);
   saveState();
-  broadcast(room, { type: "photos_updated", code: room.code, photos: decryptedPhotos(room) });
-  return { ok: true };
+  const photos = decryptedPhotos(room);
+  broadcast(room, { type: "photos_updated", code: room.code, photos });
+  return { ok: true, photos };
 });
 
 // ===========================================================================

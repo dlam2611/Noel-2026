@@ -1,3 +1,4 @@
+import { compressImageToJpegDataUrl, ImageError } from '../admin/images.js';
 (function () {
 'use strict';
 /* ===== Thiên hà tình yêu — nguyên bản không gian từ "Thiên hà tình yêu.html", tích hợp làm điểm đến sau hầm băng ===== */
@@ -92,11 +93,46 @@ function photoMaterial(t){
  Object.defineProperty(m,'map',{get(){return u.map.value},set(v){u.map.value=v}});
  return m;
 }
-const photos=icons.map((e,i)=>{const t=tex(512,g=>{g.fillStyle=cols[i];g.fillRect(0,0,512,512);g.font='240px serif';g.textAlign='center';g.textBaseline='middle';g.fillText(e,256,286)});
- const mine=slots.filter((s,k)=>k%icons.length===i),arr=new Float32Array(mine.length*3);
- mine.forEach((s,k)=>{arr[k*3]=Math.cos(s.a)*s.r;arr[k*3+1]=s.y;arr[k*3+2]=Math.sin(s.a)*s.r});
- const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.BufferAttribute(arr,3));
- const p=new THREE.Points(geo,photoMaterial(t));p.renderOrder=2;photoRing.add(p);return p});
+const defaultTextures=icons.map((e,i)=>tex(512,g=>{g.fillStyle=cols[i];g.fillRect(0,0,512,512);g.font='240px serif';g.textAlign='center';g.textBaseline='middle';g.fillText(e,256,286)}));
+const customTexCache=new Map();
+let photos=[],currentPhotoList=icons.map(()=>null),currentPhotoOpacity=0;
+function loadCustomTex(src,onReady){
+ if(customTexCache.has(src)){const c=customTexCache.get(src);if(c.tex)onReady(c.tex);else c.cbs.push(onReady);return}
+ const entry={tex:null,cbs:[onReady]};customTexCache.set(src,entry);
+ const im=new Image();
+ im.onload=()=>{const t=tex(512,g=>{g.imageSmoothingQuality='high';g.drawImage(im,0,0,512,512)});entry.tex=t;for(const cb of entry.cbs)cb(t);entry.cbs.length=0};
+ im.onerror=()=>{customTexCache.delete(src)};
+ im.src=src;
+}
+function extractPhotoList(map){
+ const list=[];
+ for(let i=0;i<icons.length;i++){const v=map?(map[i]!==undefined?map[i]:map[String(i)]):null;list.push(typeof v==='string'&&v?v:null)}
+ if(map&&typeof map==='object'){
+  const extras=Object.keys(map).filter(k=>/^\d+$/.test(k)&&Number(k)>=icons.length&&typeof map[k]==='string'&&map[k]).sort((a,b)=>Number(a)-Number(b));
+  for(const k of extras)list.push(map[k]);
+ }
+ return list;
+}
+function rebuildPhotoRing(list){
+ currentPhotoList=list.slice();
+ for(const p of photos){photoRing.remove(p);try{p.geometry.dispose();p.material.dispose()}catch(_){}}
+ photos=[];
+ const M=Math.max(icons.length,list.length);
+ for(let i=0;i<M;i++){
+  const src=list[i]||null,defTex=defaultTextures[i%icons.length];
+  const mine=slots.filter((_,k)=>k%M===i);
+  const pts=mine.length?mine:[slots[i%slots.length]];
+  const arr=new Float32Array(pts.length*3);
+  pts.forEach((s,k)=>{arr[k*3]=Math.cos(s.a)*s.r;arr[k*3+1]=s.y;arr[k*3+2]=Math.sin(s.a)*s.r});
+  const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.BufferAttribute(arr,3));
+  const cached=src?customTexCache.get(src):null;
+  const mat=photoMaterial(cached&&cached.tex?cached.tex:defTex);
+  mat.uniforms.opacity.value=currentPhotoOpacity;
+  const p=new THREE.Points(geo,mat);p.renderOrder=2;photoRing.add(p);photos.push(p);
+  if(src&&!(cached&&cached.tex)){loadCustomTex(src,t=>{if(currentPhotoList[i]===src&&p.material===mat)p.material.map=t})}
+ }
+}
+rebuildPhotoRing(icons.map(()=>null));
 // mặt phẳng sao: từ bán kính trái tim tới sát vòng ảnh gần nhất
 const starR0=4.5,starR1=20.1,starField=[];
 function makeStars(n,sizeCss,opacity,sp0,sp1){n=Math.round(n*(GX_WEAK?.75:1));
@@ -200,19 +236,21 @@ el.onpointermove=e=>{const o=P.get(e.pointerId);if(!o)return;P.set(e.pointerId,e
 el.onpointerup=e=>{P.delete(e.pointerId);pinch=0;if(moved<8)beat=1};
 el.onpointercancel=e=>{P.delete(e.pointerId)};
 el.onwheel=e=>{I.on=false;zoom(e.deltaY>0?1.08:.93)};
-// Round 9: ảnh lấy từ localStorage (chỉnh ở trang riêng /quan-ly-anh); Thiên hà không còn UI quản lý ảnh
-// Round 11 (rooms): nếu window.__NOEL_ROOM_PHOTOS__ (object/array 0..5, null = mặc định) có sẵn thì dùng
+// Round 9: ảnh lấy từ localStorage (chỉnh ở trang riêng /quan-ly-anh); Thiên hà có nút "Thêm ảnh"
+// Round 11 (rooms): nếu window.__NOEL_ROOM_PHOTOS__ (object/array 0..N, null = mặc định) có sẵn thì dùng
 // ảnh của phòng thay localStorage; lead gọi __GALAXY_SET_PHOTOS__ khi join / photos_updated.
-const defaults=photos.map(p=>p.material.map),saved=[];
-function showPhoto(i,src){saved[i]=src;const p=photos[i];if(!src){p.material.map=defaults[i];return}
- const im=new Image();im.onload=()=>{if(saved[i]!==src)return;p.material.map=tex(512,g=>{g.imageSmoothingQuality='high';g.drawImage(im,0,0,512,512)})};im.src=src}
-photos.forEach((p,i)=>{try{
+function applyPhotoMap(map){rebuildPhotoRing(extractPhotoList(map))}
+(function initPhotos(){
+ try{
   const rp=window.__NOEL_ROOM_PHOTOS__;
-  if(rp){const v=(rp[i]!==undefined?rp[i]:rp[String(i)]);showPhoto(i,v||null)}
-  else{const v=localStorage.getItem('anh'+i);if(v)showPhoto(i,v)}
-}catch(e){}});
-addEventListener('storage',ev=>{if(window.__NOEL_ROOM_PHOTOS__)return;const m=/^anh([0-5])$/.exec(ev.key||'');if(m){try{showPhoto(+m[1],ev.newValue)}catch(e){}}});
-window.__GALAXY_SET_PHOTOS__=function(map){for(let i=0;i<6;i++){const v=map?(map[i]!==undefined?map[i]:map[String(i)]):null;try{showPhoto(i,v||null)}catch(e){}}return true};
+  if(rp){applyPhotoMap(rp);return}
+  const map={};
+  for(let i=0;i<icons.length;i++){const v=localStorage.getItem('anh'+i);if(v)map[i]=v}
+  applyPhotoMap(map);
+ }catch(e){}
+})();
+addEventListener('storage',ev=>{if(window.__NOEL_ROOM_PHOTOS__)return;const m=/^anh([0-5])$/.exec(ev.key||'');if(m){try{const map={};for(let i=0;i<icons.length;i++){const v=localStorage.getItem('anh'+i);if(v)map[i]=v}applyPhotoMap(map)}catch(e){}}});
+window.__GALAXY_SET_PHOTOS__=function(map){try{applyPhotoMap(map||{})}catch(e){}return true};
 // cỡ hạt cố định theo điểm ảnh: co giãn theo khung để độ sáng/độ phủ luôn cân bằng mọi kích thước màn hình
 function applyPointSizes(){const US=clamp(Math.min(innerWidth,innerHeight)/720,.5,1.5),HS=clamp(innerHeight/720,.5,1.3);
  dustMat.size=4.4*US;starField[0].p.material.size=3.8*US;starField[1].p.material.size=6.4*US;chainDots.material.size=3.0*HS}
@@ -330,7 +368,7 @@ function galaxyStep(now){
  photoRing.rotation.y=spin+psw;
  starField.forEach(s=>{s.p.rotation.y=psw});
  // vùng ảnh hiện mượt bằng mờ dần, giữ nguyên vị trí vòng nên không chồng chéo khi camera lùi
- const pf=smooth((tt-5.2)/2.6);photoRing.visible=pf>0;photos.forEach(p=>p.material.uniforms.opacity.value=pf);
+ const pf=smooth((tt-5.2)/2.6);currentPhotoOpacity=pf;photoRing.visible=pf>0;photos.forEach(p=>p.material.uniforms.opacity.value=pf);
  mini.forEach(m=>{const u=m.userData,k=(u.p+t*.09)%1,a=u.a+t*.5;m.position.set(Math.cos(a)*u.r*k,TARG_Y+k*14-1,Math.sin(a)*u.r*k);m.rotation.y=a*2;m.scale.setScalar(.22*Math.sin(k*3.14));m.material.opacity=1-k});
  // hội tụ: tim (chấm hồng) và dây quấn (chấm trắng) cùng lúc, cùng hv
  if(!H.done){H.p.forEach(p=>{const a=p.geometry.attributes.position,A=a.array,T=p.userData.tgt,S=p.userData.st,D=p.userData.dl,n=D.length;for(let i=0;i<n;i++){const u=Math.max(0,Math.min(1,(hv-D[i])/.55)),f=Math.pow(1-u,3),k=i*3,x=T[k]+(S[k]-T[k])*f,z=T[k+2]+(S[k+2]-T[k+2])*f,an=f*(3.2+D[i]*5),cs=Math.cos(an),sn=Math.sin(an);A[k]=x*cs-z*sn;A[k+1]=T[k+1]+(S[k+1]-T[k+1])*f;A[k+2]=x*sn+z*cs}a.needsUpdate=true});if(hv>=1)H.done=true}
@@ -369,7 +407,7 @@ function galaxyStep(now){
       a.array.set(S); a.needsUpdate = true;
     }
     heartLayers.forEach((l) => { l.material.opacity = 0; }); heartOccluder.visible = false; chainDots.material.opacity = 0; lm.opacity = 0;
-    photoRing.visible = false; photos.forEach((p) => { p.material.uniforms.opacity.value = 0; });
+    photoRing.visible = false; currentPhotoOpacity = 0; photos.forEach((p) => { p.material.uniforms.opacity.value = 0; });
     mini.forEach((m2) => { m2.visible = false; }); wave.visible = false; stars.forEach((l) => { l.visible = false; });
     galaxy.visible = false; halo.material.opacity = 0; haloW.material.opacity = 0;
     beat = 0; spin = 0; I.on = true;
@@ -435,6 +473,88 @@ function galaxyStep(now){
   });
   const gxBackBtn = document.getElementById('gx-back');
   if (gxBackBtn) gxBackBtn.addEventListener('click', () => { if (typeof window.__NOEL_RESET_SESSION__ === 'function') window.__NOEL_RESET_SESSION__(); else location.reload(); });
+  const gxAddBtn = document.getElementById('gx-add-photo');
+  const gxPhotoInput = document.getElementById('gx-photo-input');
+  let gxToastEl = document.getElementById('gx-photo-toast');
+  let gxToastTimer = 0;
+  function showGxToast(msg, isErr) {
+    const rootEl = document.getElementById('galaxy-root');
+    if (!rootEl) return;
+    if (!gxToastEl) {
+      gxToastEl = document.createElement('div');
+      gxToastEl.id = 'gx-photo-toast';
+      gxToastEl.setAttribute('role', 'status');
+      rootEl.appendChild(gxToastEl);
+    }
+    gxToastEl.textContent = msg;
+    gxToastEl.classList.toggle('err', !!isErr);
+    gxToastEl.classList.add('on');
+    clearTimeout(gxToastTimer);
+    gxToastTimer = setTimeout(() => { if (gxToastEl) gxToastEl.classList.remove('on'); }, 3200);
+  }
+  if (gxAddBtn && gxPhotoInput) {
+    gxAddBtn.addEventListener('click', () => {
+      if (gxAddBtn.disabled) return;
+      gxPhotoInput.click();
+    });
+    gxPhotoInput.addEventListener('change', async () => {
+      const files = Array.from(gxPhotoInput.files || []).filter(Boolean);
+      gxPhotoInput.value = '';
+      if (!files.length) return;
+      gxAddBtn.disabled = true;
+      gxAddBtn.textContent = 'Đang nén…';
+      const compressed = [];
+      for (let idx = 0; idx < files.length; idx++) {
+        gxAddBtn.textContent = files.length > 1 ? `Đang nén ${idx + 1}/${files.length}…` : 'Đang nén…';
+        try {
+          const res = await compressImageToJpegDataUrl(files[idx]);
+          compressed.push(res.dataUrl);
+        } catch (err) {
+          showGxToast(err instanceof ImageError ? err.message : 'Không xử lý được ảnh đã chọn.', true);
+        }
+      }
+      if (!compressed.length) {
+        gxAddBtn.disabled = false;
+        gxAddBtn.textContent = 'Thêm ảnh';
+        return;
+      }
+      const apiBase = String(window.__NOEL_API_BASE__ || '').trim().replace(/\/+$/, '');
+      const roomCode = window.__NOEL_ROOM__ && window.__NOEL_ROOM__.code ? String(window.__NOEL_ROOM__.code) : '';
+      const photoKey = String(window.__NOEL_PHOTO_KEY__ || '');
+      try {
+        if (apiBase && roomCode && photoKey) {
+          gxAddBtn.textContent = 'Đang tải…';
+          const resp = await fetch(apiBase + '/api/rooms/' + encodeURIComponent(roomCode) + '/photos', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-Photo-Key': photoKey },
+            body: JSON.stringify({ photos: compressed }),
+          });
+          const data = await resp.json().catch(() => null);
+          if (!resp.ok || !data || !data.photos) {
+            throw new Error((data && data.message) || 'Không tải ảnh lên được.');
+          }
+          window.__NOEL_ROOM_PHOTOS__ = data.photos;
+          applyPhotoMap(data.photos);
+          showGxToast(`Đã thêm ${compressed.length} ảnh vào Thiên hà!`, false);
+        } else {
+          const cur = Object.assign({}, window.__NOEL_ROOM_PHOTOS__ || {});
+          let maxIdx = icons.length - 1;
+          for (const k of Object.keys(cur)) {
+            if (/^\d+$/.test(k) && Number(k) > maxIdx && cur[k]) maxIdx = Number(k);
+          }
+          for (const url of compressed) cur[String(++maxIdx)] = url;
+          window.__NOEL_ROOM_PHOTOS__ = cur;
+          applyPhotoMap(cur);
+          showGxToast(`Đã thêm ${compressed.length} ảnh vào Thiên hà!`, false);
+        }
+      } catch (err) {
+        showGxToast((err && err.message) || 'Không thêm được ảnh.', true);
+      } finally {
+        gxAddBtn.disabled = false;
+        gxAddBtn.textContent = 'Thêm ảnh';
+      }
+    });
+  }
   // Tự prewarm ẩn sau khi boot (đang ở màn chọn, còn lâu mới tới hầm)
   setTimeout(function () { try { gxWarm(); } catch (e) { window.__GALAXY_WARM_ERR__ = String(e && e.stack || e); } }, 70);
   return true;

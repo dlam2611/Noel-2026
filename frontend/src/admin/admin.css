@@ -2252,6 +2252,13 @@ input[type='search']::-webkit-search-cancel-button {
   max-width: 60ch;
 }
 
+.photos-head-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
 .photos-count {
   flex: none;
   font-size: 11.5px;
@@ -2259,6 +2266,24 @@ input[type='search']::-webkit-search-cancel-button {
   color: var(--ink-muted);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+
+.photo-add-btn {
+  position: relative;
+  overflow: hidden;
+  cursor: pointer;
+}
+
+.photo-add-btn.is-disabled {
+  opacity: 0.55;
+  pointer-events: none;
+  cursor: not-allowed;
+}
+
+.photo-badge--extra {
+  color: #ffe6f4;
+  border-color: rgba(255, 159, 208, 0.36);
+  background: rgba(42, 16, 48, 0.78);
 }
 
 #photo-error {

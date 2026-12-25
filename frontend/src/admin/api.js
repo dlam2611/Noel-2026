@@ -188,6 +188,8 @@ export const api = {
   deleteRoom: (code) => request(`/api/admin/rooms/${enc(code)}`, { method: 'DELETE' }),
   kick: (code, role) => request(`/api/admin/rooms/${enc(code)}/kick`, { method: 'POST', body: { role } }),
   getPhotos: (code) => request(`/api/admin/rooms/${enc(code)}/photos`, { timeout: 10000 }),
+  addPhotos: (code, photos) =>
+    request(`/api/admin/rooms/${enc(code)}/photos`, { method: 'POST', body: { photos }, timeout: 60000 }),
   putPhoto: (code, idx, dataUrl) =>
     request(`/api/admin/rooms/${enc(code)}/photos/${Number(idx)}`, { method: 'PUT', body: { dataUrl }, timeout: 30000 }),
   deletePhoto: (code, idx) => request(`/api/admin/rooms/${enc(code)}/photos/${Number(idx)}`, { method: 'DELETE' }),

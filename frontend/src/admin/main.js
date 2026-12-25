@@ -1144,13 +1144,22 @@ function openEditModal(code) {
   });
 }
 
-/* ===================== chi tiết phòng + 6 ảnh Thiên hà ===================== */
+/* ===================== chi tiết phòng + ảnh Thiên hà ===================== */
 
 function normalizePhotos(raw) {
   const out = {};
   for (let i = 0; i < SLOT_COUNT; i++) {
     const v = raw && typeof raw === 'object' ? raw[String(i)] ?? raw[i] : null;
     out[i] = typeof v === 'string' && v ? v : null;
+  }
+  if (raw && typeof raw === 'object') {
+    for (const k of Object.keys(raw)) {
+      if (!/^\d+$/.test(k)) continue;
+      const idx = Number(k);
+      if (!Number.isSafeInteger(idx) || idx < SLOT_COUNT) continue;
+      const v = raw[k];
+      if (typeof v === 'string' && v) out[idx] = v;
+    }
   }
   return out;
 }
@@ -1196,16 +1205,22 @@ function detailMarkup(room, fresh) {
           <div class="photos-head">
             <div>
               <h3 id="photos-title">Ảnh Thiên hà</h3>
-              <p class="photos-note">Ảnh này hiện trong vòng ảnh Thiên hà của phòng. Chọn ảnh mới để nén vuông ${IMAGE_SIZE}×${IMAGE_SIZE} JPEG (chất lượng ~${DEFAULT_QUALITY}) rồi lưu ngay lên máy chủ.</p>
+              <p class="photos-note">Ảnh này hiện trong vòng ảnh Thiên hà của phòng. Mặc định có ${SLOT_COUNT} vị trí, có thể bấm <b>Thêm ảnh</b> để chèn thêm không giới hạn (tự nén vuông ${IMAGE_SIZE}×${IMAGE_SIZE} JPEG).</p>
             </div>
-            <span class="photos-count" id="photos-count">Đang tải…</span>
+            <div class="photos-head-actions">
+              <span class="photos-count" id="photos-count">Đang tải…</span>
+              <label class="btn btn-primary btn-sm photo-add-btn" id="photo-add-wrap">
+                ${icon('plus')}<span>Thêm ảnh</span>
+                <input class="photo-input" id="photo-add-input" type="file" accept="image/*" multiple aria-label="Thêm ảnh mới vào Thiên hà">
+              </label>
+            </div>
           </div>
           <div class="inline-error" id="photo-error" role="alert" hidden></div>
           <div class="photo-grid" id="photo-grid"></div>
         </section>
       </div>
       <footer class="detail-foot">
-        <span class="detail-foot-note">Ảnh vuông ${IMAGE_SIZE}×${IMAGE_SIZE} JPEG · tối đa 1,5 MB mỗi ảnh · 6 vị trí</span>
+        <span class="detail-foot-note">Ảnh vuông ${IMAGE_SIZE}×${IMAGE_SIZE} JPEG · tối đa 1,5 MB mỗi ảnh · mặc định ${SLOT_COUNT} vị trí, thêm không giới hạn</span>
         <button type="button" class="btn btn-primary" data-close>Xong</button>
       </footer>
     </section>`;
@@ -1231,13 +1246,14 @@ function openRoomDetail(code, { fresh = false } = {}) {
   const photoState = {
     photos: {},
     loading: true,
+    adding: false,
     error: null,
     busy: new Set(),
     status: {},
     savedFlash: new Set(),
   };
   const saveTimers = {};
-  const slots = [];
+  let slots = {};
 
   const entry = showOverlay({
     className: 'overlay--detail',
@@ -1255,6 +1271,8 @@ function openRoomDetail(code, { fresh = false } = {}) {
   const grid = $('#photo-grid', el);
   const photoErrorEl = $('#photo-error', el);
   const photosCountEl = $('#photos-count', el);
+  const addWrap = $('#photo-add-wrap', el);
+  const addInput = $('#photo-add-input', el);
   const passEl = $('[data-detail-pass]', el);
   const passToggle = $('[data-detail-eye]', el);
   $$('[data-close]', el).forEach((b) => b.addEventListener('click', () => entry.dismiss()));
@@ -1289,7 +1307,30 @@ function openRoomDetail(code, { fresh = false } = {}) {
   });
 
   /* --- ảnh --- */
+  function photoIndices() {
+    const set = new Set();
+    for (let i = 0; i < SLOT_COUNT; i++) set.add(i);
+    for (const k of Object.keys(photoState.photos)) {
+      const idx = Number(k);
+      if (Number.isInteger(idx) && idx >= SLOT_COUNT && photoState.photos[k]) set.add(idx);
+    }
+    for (const idx of photoState.busy) {
+      if (Number.isInteger(idx) && idx >= 0) set.add(idx);
+    }
+    return Array.from(set).sort((a, b) => a - b);
+  }
+
+  function updateAddButton() {
+    if (!addWrap || !addInput) return;
+    const disabled = photoState.loading || photoState.adding || !!photoState.error;
+    addInput.disabled = disabled;
+    addWrap.classList.toggle('is-disabled', disabled);
+    const lbl = $('span', addWrap);
+    if (lbl) lbl.textContent = photoState.adding ? 'Đang thêm…' : 'Thêm ảnh';
+  }
+
   function updatePhotoCount() {
+    updateAddButton();
     if (!photosCountEl) return;
     if (photoState.loading) {
       photosCountEl.textContent = 'Đang tải…';
@@ -1299,34 +1340,39 @@ function openRoomDetail(code, { fresh = false } = {}) {
       photosCountEl.textContent = '—';
       return;
     }
-    const n = Object.values(photoState.photos).filter(Boolean).length;
-    photosCountEl.textContent = `${n}/${SLOT_COUNT} ảnh tuỳ chỉnh`;
+    const indices = photoIndices();
+    const n = indices.filter((idx) => !!photoState.photos[idx]).length;
+    photosCountEl.textContent = `${n} ảnh tuỳ chỉnh · ${indices.length} vị trí`;
   }
 
   function renderSlot(i) {
     const r = slots[i];
     if (!r) return;
+    const isExtra = i >= SLOT_COUNT;
     const custom = !!photoState.photos[i];
     const busy = photoState.busy.has(i);
-    const src = custom ? photoState.photos[i] : defaultUrls[i];
+    const src = custom ? photoState.photos[i] : defaultUrls[i % SLOT_COUNT];
     if (r.img.getAttribute('src') !== src) r.img.src = src;
     r.el.classList.toggle('is-custom', custom);
     r.el.classList.toggle('is-busy', busy);
-    r.badgeDefault.hidden = custom;
+    r.badgeDefault.hidden = custom || isExtra;
+    if (r.badgeExtra) r.badgeExtra.hidden = !isExtra || photoState.savedFlash.has(i);
     r.badgeSaved.hidden = !photoState.savedFlash.has(i);
     const st = photoState.status[i];
     r.status.textContent = st
       ? st.text
       : photoState.loading
         ? ''
-        : custom
-          ? 'Ảnh tuỳ chỉnh của phòng.'
-          : 'Ảnh mặc định — chưa có ảnh riêng.';
+        : isExtra
+          ? 'Ảnh thêm của phòng.'
+          : custom
+            ? 'Ảnh tuỳ chỉnh của phòng.'
+            : 'Ảnh mặc định — chưa có ảnh riêng.';
     r.status.classList.toggle('is-ok', !!st && st.kind === 'ok');
     r.status.classList.toggle('is-error', !!st && st.kind === 'error');
     r.input.disabled = busy || photoState.loading;
-    r.del.disabled = busy || photoState.loading || !custom;
-    r.del.title = !custom ? 'Đang dùng ảnh mặc định' : 'Xoá ảnh để trở về ảnh mặc định';
+    r.del.disabled = busy || photoState.loading || (!custom && !isExtra);
+    r.del.title = isExtra ? 'Xoá ảnh thêm này' : !custom ? 'Đang dùng ảnh mặc định' : 'Xoá ảnh để trở về ảnh mặc định';
   }
 
   function flashSaved(i) {
@@ -1356,8 +1402,8 @@ function openRoomDetail(code, { fresh = false } = {}) {
 
   function buildSlots() {
     grid.innerHTML = '';
-    slots.length = 0;
-    for (let i = 0; i < SLOT_COUNT; i++) {
+    slots = {};
+    for (const i of photoIndices()) {
       const slotEl = document.createElement('div');
       slotEl.className = 'photo-slot';
       slotEl.dataset.idx = String(i);
@@ -1365,6 +1411,7 @@ function openRoomDetail(code, { fresh = false } = {}) {
         <div class="photo-frame">
           <img class="photo-img" alt="Ảnh Thiên hà ${i + 1}" draggable="false" decoding="async">
           <span class="photo-badge photo-badge--default">Mặc định</span>
+          <span class="photo-badge photo-badge--extra" hidden>Ảnh thêm</span>
           <span class="photo-badge photo-badge--saved" hidden>${icon('check')}Đã lưu</span>
           <span class="photo-busy" aria-hidden="true"><span class="spinner"></span></span>
         </div>
@@ -1381,6 +1428,7 @@ function openRoomDetail(code, { fresh = false } = {}) {
         el: slotEl,
         img: $('.photo-img', slotEl),
         badgeDefault: $('.photo-badge--default', slotEl),
+        badgeExtra: $('.photo-badge--extra', slotEl),
         badgeSaved: $('.photo-badge--saved', slotEl),
         status: $('.photo-status', slotEl),
         input: $('.photo-input', slotEl),
@@ -1392,8 +1440,12 @@ function openRoomDetail(code, { fresh = false } = {}) {
         if (file) handlePhotoFile(i, file);
       });
       refs.del.addEventListener('click', () => handlePhotoDelete(i));
-      slots.push(refs);
+      slots[i] = refs;
     }
+  }
+
+  function renderAllSlots() {
+    for (const i of photoIndices()) renderSlot(i);
   }
 
   async function loadPhotos() {
@@ -1408,7 +1460,7 @@ function openRoomDetail(code, { fresh = false } = {}) {
       { length: SLOT_COUNT },
       () => `<div class="photo-skeleton" aria-hidden="true"><div class="sk sq"></div><div class="sk line"></div><div class="sk line short"></div></div>`
     ).join('');
-    slots.length = 0;
+    slots = {};
     updatePhotoCount();
     try {
       const res = await api.getPhotos(roomRef.code);
@@ -1417,7 +1469,7 @@ function openRoomDetail(code, { fresh = false } = {}) {
       photoState.photos = normalizePhotos(res && res.photos);
       photoState.loading = false;
       buildSlots();
-      for (let i = 0; i < SLOT_COUNT; i++) renderSlot(i);
+      renderAllSlots();
       updatePhotoCount();
     } catch (err) {
       if (gen !== state.sessionGen) return;
@@ -1430,10 +1482,71 @@ function openRoomDetail(code, { fresh = false } = {}) {
       photoState.error = err;
       photoState.photos = {};
       grid.innerHTML = '';
-      slots.length = 0;
+      slots = {};
       updatePhotoCount();
       if (el.isConnected) showPhotoError(err);
     }
+  }
+
+  async function handleAddPhotoFiles(fileList) {
+    const files = Array.from(fileList || []).filter(Boolean);
+    if (!files.length || photoState.loading || photoState.adding || photoState.error) return;
+    photoState.adding = true;
+    updateAddButton();
+    const compressed = [];
+    for (const file of files) {
+      try {
+        const res = await compressImageToJpegDataUrl(file, {
+          size: IMAGE_SIZE,
+          quality: DEFAULT_QUALITY,
+          maxLength: MAX_DATA_URL_LENGTH,
+        });
+        compressed.push(res.dataUrl);
+      } catch (err) {
+        const msg = err instanceof ImageError ? err.message : 'Không xử lý được ảnh đã chọn.';
+        toast('error', `${file.name || 'Ảnh'}: ${msg}`);
+      }
+    }
+    if (gen !== state.sessionGen || !compressed.length) {
+      photoState.adding = false;
+      if (el.isConnected) updateAddButton();
+      return;
+    }
+    try {
+      const res = await api.addPhotos(roomRef.code, compressed);
+      if (gen !== state.sessionGen) return;
+      photoState.adding = false;
+      const added = Array.isArray(res && res.added) ? res.added : [];
+      if (res && res.photos) photoState.photos = normalizePhotos(res.photos);
+      for (const idx of added) {
+        photoState.status[idx] = { kind: 'ok', text: 'Đã thêm ảnh — sẽ hiện trong vòng ảnh Thiên hà.' };
+        flashSaved(idx);
+      }
+      if (el.isConnected) {
+        buildSlots();
+        renderAllSlots();
+        updatePhotoCount();
+      }
+      toast('success', `Đã thêm ${added.length || compressed.length} ảnh cho phòng ${roomRef.code}.`);
+    } catch (err) {
+      if (gen !== state.sessionGen) return;
+      photoState.adding = false;
+      if (err instanceof ApiError && err.isAuth) {
+        handleUnauthorized();
+        return;
+      }
+      if (err instanceof ApiError && err.isNetwork) markOffline();
+      if (el.isConnected) updateAddButton();
+      toast('error', `Không thêm được ảnh: ${errDetail(err, 'Lỗi không xác định.')}`);
+    }
+  }
+
+  if (addInput) {
+    addInput.addEventListener('change', () => {
+      const files = addInput.files ? Array.from(addInput.files) : [];
+      addInput.value = '';
+      if (files.length) handleAddPhotoFiles(files);
+    });
   }
 
   async function handlePhotoFile(i, file) {
@@ -1507,22 +1620,30 @@ function openRoomDetail(code, { fresh = false } = {}) {
   }
 
   async function handlePhotoDelete(i) {
-    if (photoState.loading || photoState.busy.has(i) || !photoState.photos[i]) return;
+    if (photoState.loading || photoState.busy.has(i) || (!photoState.photos[i] && i < SLOT_COUNT)) return;
     photoState.busy.add(i);
     photoState.savedFlash.delete(i);
     photoState.status[i] = { kind: 'busy', text: 'Đang xoá ảnh…' };
     renderSlot(i);
     try {
-      await api.deletePhoto(roomRef.code, i);
+      const res = await api.deletePhoto(roomRef.code, i);
       if (gen !== state.sessionGen) return;
       photoState.busy.delete(i);
-      photoState.photos[i] = null;
+      if (res && res.photos) photoState.photos = normalizePhotos(res.photos);
+      else if (i < SLOT_COUNT) photoState.photos[i] = null;
+      else delete photoState.photos[i];
       if (!el.isConnected) {
         toast('success', `Đã xoá ảnh ${i + 1} khỏi phòng ${roomRef.code}.`);
         return;
       }
-      photoState.status[i] = { kind: 'ok', text: 'Đã xoá ảnh — trở về ảnh mặc định.' };
-      renderSlot(i);
+      if (i >= SLOT_COUNT) {
+        delete photoState.status[i];
+        buildSlots();
+        renderAllSlots();
+      } else {
+        photoState.status[i] = { kind: 'ok', text: 'Đã xoá ảnh — trở về ảnh mặc định.' };
+        renderSlot(i);
+      }
       updatePhotoCount();
       toast('success', `Đã xoá ảnh ${i + 1} khỏi phòng ${roomRef.code}.`);
     } catch (err) {
